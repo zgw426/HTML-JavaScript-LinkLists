@@ -947,6 +947,9 @@ function confirmJsonImportPlan(importPlan){
     dialogPanel.innerHTML = ""
       + "<h3>JSON取込予定の確認</h3>"
       + "<p>まだWeb Storageは更新されていません。次の内容で取り込みます。</p>"
+      + (importPlan.some(item => item.kind === "link" && item.mode !== "skip" && hasPlaintextImportAccounts(item.data))
+        ? "<p>平文のアカウント情報は暗号化して保存します。必要に応じてマスターパスフレーズの設定または入力を求めます。</p>"
+        : "")
       + "<table style='width:100%; border-collapse:collapse;'>"
       + "<thead><tr><th style='text-align:left; border-bottom:1px solid #888;'>ファイル</th><th style='text-align:left; border-bottom:1px solid #888;'>処理</th></tr></thead>"
       + "<tbody>" + planRowsHtml + "</tbody></table>"
@@ -1032,24 +1035,42 @@ function applyJsonImportPlan(importPlan){
   }
 }
 
+function hasPlaintextImportAccounts(linkData){
+  return linkData.list.some(item => item && accountVault.plaintext(item).length > 0);
+}
+
+function sealImportedLinks(linkDataList){
+  return accountVault.run(async () => {
+    const preferred = storedAccountEnvelopes()[0];
+    const sealed = [];
+    for(const linkData of linkDataList){
+      sealed.push(await accountVault.sealLinks(linkData, preferred));
+    }
+    return sealed;
+  });
+}
+
+async function readImportJson(file){
+  try {
+    return JSON.parse((await file.text()).replace(/^\uFEFF/, ""));
+  } catch (error) {
+    throw new Error(file.name + " を読み込めませんでした。 " + error.message);
+  }
+}
+
 function importLinkJsonFiles(files){
   const fileList = Array.from(files);
-  const readers = fileList.map(file => new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => {
-      try {
-        const jsonData = JSON.parse(reader.result);
-        resolve({"fileName": file.name, "jsonData": jsonData});
-      } catch (error) {
-        reject(new Error(file.name + ": " + error.message));
-      }
-    };
-    reader.onerror = () => reject(new Error(file.name + ": file read error"));
-    reader.readAsText(file);
-  }));
-
-  Promise.all(readers)
+  if(!fileList.length) return;
+  return Promise.all(fileList.map(async file => ({fileName:file.name, jsonData:await readImportJson(file)})))
     .then(async importedJsonFiles => {
+      const backups = importedJsonFiles.filter(file => file.jsonData?.format === BACKUP_FORMAT);
+      if(backups.length){
+        if(importedJsonFiles.length !== 1){
+          throw new Error("完全バックアップは1ファイルずつ選択してください。");
+        }
+        await restoreImportedBackup(backups[0].jsonData);
+        return;
+      }
       for(let importedFileIndex = 0; importedFileIndex < importedJsonFiles.length; importedFileIndex++){
         const importedFile = importedJsonFiles[importedFileIndex];
         if(!isValidLinkData(importedFile["jsonData"]) && !isValidEnhancementData(importedFile["jsonData"])){
@@ -1066,23 +1087,20 @@ function importLinkJsonFiles(files){
       if(!shouldImport){
         return;
       }
-      await accountVault.run(async () => {
-        const preferred = storedAccountEnvelopes()[0];
-        for(const item of importPlan){
-          if(item.kind === "link" && item.mode !== "skip"){
-            item.data = await accountVault.sealLinks(item.data, preferred);
-          }
-        }
+      const linkItems = importPlan.filter(item => item.kind === "link" && item.mode !== "skip");
+      const sealedLinks = await sealImportedLinks(linkItems.map(item => item.data));
+      linkItems.forEach((item, index) => {
+        item.data = sealedLinks[index];
       });
       if(linkListKeys.some((key, index) => storage.getItem(getLinkStorageKey(key)) !== originalLinks[index])){
         throw new Error("登録内容が変更されました。もう一度取り込んでください。");
       }
       const importedCount = applyJsonImportPlan(importPlan);
       refreshAllAreas();
-      alert(importedCount + " file(s) imported.");
+      alert(importedCount + "件のファイルを取り込みました。");
     })
     .catch(error => {
-      alert("Import failed. " + error.message);
+      alert("JSONを取り込めませんでした。\n" + error.message);
     });
 }
 
@@ -1132,8 +1150,7 @@ async function exportStorageBackup(mode = "omit"){
   downloadTextFile("LinkLists-backup-" + timestamp + "Z.json", JSON.stringify(backup, null, 2), "application/json");
 }
 
-function parseStorageBackup(fileContent){
-  const backup = JSON.parse(fileContent.replace(/^\uFEFF/, ""));
+function parseStorageBackup(backup){
   if(!backup || backup.format !== BACKUP_FORMAT || backup.version !== BACKUP_FORMAT_VERSION){
     throw new Error("対応している完全バックアップファイルを選択してください。");
   }
@@ -1201,31 +1218,37 @@ async function importStorageBackup(fileInput){
   fileInput.value = "";
   fileInput.disabled = true;
   try {
-    const entries = parseStorageBackup(await file.text());
-    const linkCount = Object.keys(entries).filter(key => key.startsWith(LINK_STORAGE_PREFIX)).length;
-    if(!confirm("登録リンク " + linkCount + "件と設定・操作ログを復元します。\nこのブラウザの登録内容はバックアップの内容に置き換わります。復元しますか？")){
-      return;
-    }
-    await accountVault.run(async () => {
-      const preferred = storedAccountEnvelopes()[0];
-      for(const [key, value] of Object.entries(entries)){
-        if(key.startsWith(LINK_STORAGE_PREFIX)){
-          entries[key] = JSON.stringify(await accountVault.sealLinks(JSON.parse(value), preferred));
-        }
-      }
-    });
-    document.getElementById("inputKey").value = "";
-    document.getElementById("includeAreaBUnselected").checked = false;
-    restoreBackupEntries(entries);
-    document.getElementById("storageBackupDialog").close();
-    editLinkInfo("tools");
-    alert("バックアップを復元しました。");
+    await restoreImportedBackup(await readImportJson(file), true);
   } catch (error) {
     console.error("Backup restore failed:", error);
     alert("バックアップを復元できませんでした。\n" + error.message);
   } finally {
     fileInput.disabled = false;
   }
+}
+
+async function restoreImportedBackup(backup, returnToTools = false){
+  const entries = {...parseStorageBackup(backup)};
+  const linkKeys = Object.keys(entries).filter(key => key.startsWith(LINK_STORAGE_PREFIX));
+  const linkData = linkKeys.map(key => JSON.parse(entries[key]));
+  const accountNotice = linkData.some(hasPlaintextImportAccounts)
+    ? "\n平文のアカウント情報は暗号化して保存します。必要に応じてマスターパスフレーズの設定または入力を求めます。"
+    : "";
+  if(!confirm("リンク集 " + linkKeys.length + "件と設定・操作ログを復元します。\nこのブラウザの登録内容はバックアップの内容に置き換わります。" + accountNotice + "\n復元しますか？")){
+    return;
+  }
+  const sealedLinks = await sealImportedLinks(linkData);
+  linkKeys.forEach((key, index) => {
+    entries[key] = JSON.stringify(sealedLinks[index]);
+  });
+  document.getElementById("inputKey").value = "";
+  document.getElementById("includeAreaBUnselected").checked = false;
+  restoreBackupEntries(entries);
+  if(returnToTools){
+    document.getElementById("storageBackupDialog").close();
+    editLinkInfo("tools");
+  }
+  alert("バックアップを復元しました。");
 }
 
 async function exportAllLinkJsonFiles(mode = "omit"){
