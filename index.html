@@ -24,6 +24,7 @@ const ENHANCEMENT_STORAGE_KEY = "HTML-JavaScript-LinkLists.functionEnhancement";
 const OPERATION_LOG_STORAGE_KEY = "HTML-JavaScript-LinkLists.operationLog";
 const BACKUP_FORMAT = "HTML-JavaScript-LinkLists.backup";
 const BACKUP_FORMAT_VERSION = 1;
+const SELECTED_BACKUP_FORMAT_VERSION = 2;
 const DEFAULT_ORIGINAL_ID = "HTML-JavaScript-LinkLists";
 const DEFAULT_OPERATION_LOG_MAX = 100;
 const linkListKeys = Array.from({length: 99}, (_, index) => "list" + String(index + 1).padStart(2, "0"));
@@ -1061,7 +1062,7 @@ async function readImportJson(file){
   }
 }
 
-function chooseJsonBatch(title, actionLabel, items){
+function chooseJsonBatch(title, actionLabel, items, {completeActionLabel, description} = {}){
   return new Promise(resolve => {
     const dialog = document.createElement("dialog");
     dialog.setAttribute("aria-label", title);
@@ -1071,17 +1072,22 @@ function chooseJsonBatch(title, actionLabel, items){
     ).join("");
     dialog.innerHTML = "<form method='dialog'>"
       + "<h2>" + escapeHtml(title) + "</h2>"
+      + (description ? "<p>" + escapeHtml(description) + "</p>" : "")
       + "<button type='button' data-select-all>すべて選択</button> "
       + "<button type='button' data-clear-all>すべて解除</button>"
       + "<fieldset class='json_batch_items'><legend>対象ファイル</legend>" + choices + "</fieldset>"
       + "<button type='submit' value='cancel'>キャンセル</button> "
-      + "<button type='submit' value='proceed'>" + escapeHtml(actionLabel) + "</button></form>";
+      + "<button type='submit' value='proceed'>" + escapeHtml(actionLabel) + "</button>"
+      + (completeActionLabel ? " <button type='submit' value='complete'>" + escapeHtml(completeActionLabel) + "</button>" : "")
+      + "</form>";
 
     const form = dialog.querySelector("form");
     const checkboxes = [...form.querySelectorAll("input[name='jsonFile']")];
     const proceedButton = form.querySelector("button[value='proceed']");
+    const completeButton = form.querySelector("button[value='complete']");
     const updateProceedButton = () => {
       proceedButton.disabled = !checkboxes.some(checkbox => checkbox.checked);
+      if(completeButton) completeButton.disabled = !checkboxes.every(checkbox => checkbox.checked);
     };
     const selectAll = checked => {
       for(const checkbox of checkboxes) checkbox.checked = checked;
@@ -1092,14 +1098,17 @@ function chooseJsonBatch(title, actionLabel, items){
     form.addEventListener("change", updateProceedButton);
 
     let selected = [];
+    let complete = false;
     form.addEventListener("submit", event => {
-      if(event.submitter?.value === "proceed"){
+      const action = event.submitter?.value;
+      if(action === "proceed" || action === "complete"){
         selected = checkboxes.filter(checkbox => checkbox.checked).map(checkbox => items[Number(checkbox.value)]);
+        complete = action === "complete" && selected.length === items.length;
       }
     });
     dialog.addEventListener("close", () => {
       dialog.remove();
-      resolve(selected);
+      resolve({selected, complete});
     }, {once:true});
     document.body.appendChild(dialog);
     dialog.showModal();
@@ -1111,15 +1120,15 @@ function importLinkJsonFiles(files){
   if(!candidates.length) return;
   const selection = candidates.length > 1
     ? chooseJsonBatch("取り込むJSONを選択", "取込確認へ", candidates)
-    : Promise.resolve(candidates);
+    : Promise.resolve({selected:candidates});
   return selection
-    .then(selected => Promise.all(selected.map(async ({fileName, file}) => ({fileName, jsonData:await readImportJson(file)}))))
+    .then(({selected}) => Promise.all(selected.map(async ({fileName, file}) => ({fileName, jsonData:await readImportJson(file)}))))
     .then(async importedJsonFiles => {
       if(!importedJsonFiles.length) return;
       const backups = importedJsonFiles.filter(file => file.jsonData?.format === BACKUP_FORMAT);
       if(backups.length){
         if(importedJsonFiles.length !== 1){
-          throw new Error("完全バックアップは1ファイルずつ選択してください。");
+          throw new Error("バックアップは1ファイルずつ選択してください。");
         }
         await restoreImportedBackup(backups[0].jsonData);
         return;
@@ -1188,9 +1197,55 @@ function collectBackupEntries(){
   return entries;
 }
 
-async function exportStorageBackup(mode = "omit"){
+function getBackupLinkItems(entries){
+  return Object.keys(entries).filter(key => key.startsWith(LINK_STORAGE_PREFIX)).map(key => {
+    const linkData = JSON.parse(entries[key]);
+    return {
+      key, linkData, id:normalizeLinkInfoId(linkData.info.ID),
+      fileName:makeJsonFileName(linkData), title:linkData.info.Title
+    };
+  });
+}
+
+function readBackupIds(entries, key, fallback){
+  const ids = JSON.parse(entries[key] ?? "null");
+  return Array.isArray(ids) ? normalizeLinkInfoIds(ids) : fallback;
+}
+
+const BACKUP_LINK_VISIBILITY_KEYS = [LINK_VISIBILITY_STORAGE_KEY, AREA_B_VISIBILITY_STORAGE_KEY];
+
+function makeSelectedBackupEntries(entries, selected){
+  const subset = {};
+  const selectedIds = new Set(selected.map(item => item.id));
+  for(const item of selected) subset[item.key] = entries[item.key];
+  for(const key of BACKUP_LINK_VISIBILITY_KEYS){
+    if(Object.hasOwn(entries, key)){
+      subset[key] = JSON.stringify(readBackupIds(entries, key, []).filter(id => selectedIds.has(id)));
+    }
+  }
+  return subset;
+}
+
+async function chooseStorageBackupExport(){
+  try {
+    const entries = collectBackupEntries();
+    const items = getBackupLinkItems(entries);
+    const {selected} = items.length
+      ? await chooseJsonBatch("バックアップするリンク集を選択", "次へ", items, {
+        description:"すべて選ぶと完全バックアップになります。一部を選ぶと、選択したリンク集とその表示設定を保存します。"
+      })
+      : {selected:[]};
+    if(items.length && !selected.length) return;
+    const complete = selected.length === items.length;
+    const selectedEntries = complete ? entries : makeSelectedBackupEntries(entries, selected);
+    chooseAccountExport(mode => exportStorageBackup(mode, selectedEntries, complete));
+  } catch (error) {
+    alert("バックアップを出力できませんでした。\n" + error.message);
+  }
+}
+
+async function exportStorageBackup(mode, entries, complete){
   const exportedAt = new Date().toISOString();
-  const entries = collectBackupEntries();
   await accountVault.run(async () => {
     for(const [key, value] of Object.entries(entries)){
       if(key.startsWith(LINK_STORAGE_PREFIX)){
@@ -1199,20 +1254,24 @@ async function exportStorageBackup(mode = "omit"){
       }
     }
   });
-  const backup = {format: BACKUP_FORMAT, version: BACKUP_FORMAT_VERSION, exportedAt, entries};
+  const backup = {format:BACKUP_FORMAT, version:complete ? BACKUP_FORMAT_VERSION : SELECTED_BACKUP_FORMAT_VERSION, exportedAt, entries};
   const timestamp = exportedAt.slice(0, 19).replace(/:/g, "-");
-  downloadTextFile("LinkLists-backup-" + timestamp + "Z.json", JSON.stringify(backup, null, 2), "application/json");
+  const filePrefix = complete ? "LinkLists-backup-" : "LinkLists-selected-links-";
+  downloadTextFile(filePrefix + timestamp + "Z.json", JSON.stringify(backup, null, 2), "application/json");
 }
 
 function parseStorageBackup(backup){
-  if(!backup || backup.format !== BACKUP_FORMAT || backup.version !== BACKUP_FORMAT_VERSION){
-    throw new Error("対応している完全バックアップファイルを選択してください。");
+  if(!backup || backup.format !== BACKUP_FORMAT
+      || ![BACKUP_FORMAT_VERSION, SELECTED_BACKUP_FORMAT_VERSION].includes(backup.version)){
+    throw new Error("対応しているバックアップファイルを選択してください。");
   }
   if(!backup.entries || typeof backup.entries !== "object" || Array.isArray(backup.entries)){
     throw new Error("バックアップの保存データが見つかりません。");
   }
 
-  const allowedKeys = new Set(getBackupStorageKeys());
+  const allowedKeys = new Set(backup.version === BACKUP_FORMAT_VERSION
+    ? getBackupStorageKeys()
+    : [...linkListKeys.map(getLinkStorageKey), ...BACKUP_LINK_VISIBILITY_KEYS]);
   for(const [key, rawValue] of Object.entries(backup.entries)){
     if(!allowedKeys.has(key) || typeof rawValue !== "string"){
       throw new Error("バックアップに未対応の保存項目があります。");
@@ -1281,20 +1340,57 @@ async function importStorageBackup(fileInput){
   }
 }
 
+function mergeSelectedBackupEntries(sourceEntries, sourceItems, selected, sealedLinks){
+  const destination = collectBackupEntries();
+  const destinationIds = getAllLinkInfoIds();
+  const selectedIds = new Set(selected.map(item => item.id));
+  const sourceVisible = readBackupIds(sourceEntries, LINK_VISIBILITY_STORAGE_KEY, sourceItems.map(item => item.id));
+  const sourceInitial = readBackupIds(sourceEntries, AREA_B_VISIBILITY_STORAGE_KEY, sourceVisible);
+  const destinationVisible = readBackupIds(destination, LINK_VISIBILITY_STORAGE_KEY, destinationIds);
+  const destinationInitial = readBackupIds(destination, AREA_B_VISIBILITY_STORAGE_KEY, destinationVisible);
+  const mergeVisibility = (current, source) => JSON.stringify([
+    ...current.filter(id => !selectedIds.has(id)),
+    ...source.filter(id => selectedIds.has(id))
+  ]);
+  destination[LINK_VISIBILITY_STORAGE_KEY] = mergeVisibility(destinationVisible, sourceVisible);
+  destination[AREA_B_VISIBILITY_STORAGE_KEY] = mergeVisibility(destinationInitial, sourceInitial);
+  selected.forEach(({key}, index) => {
+    destination[key] = JSON.stringify(sealedLinks[index]);
+  });
+  return destination;
+}
+
 async function restoreImportedBackup(backup, returnToTools = false){
-  const entries = {...parseStorageBackup(backup)};
-  const linkKeys = Object.keys(entries).filter(key => key.startsWith(LINK_STORAGE_PREFIX));
-  const linkData = linkKeys.map(key => JSON.parse(entries[key]));
-  const accountNotice = linkData.some(hasPlaintextImportAccounts)
+  let entries = {...parseStorageBackup(backup)};
+  const items = getBackupLinkItems(entries);
+  const fullBackup = backup.version === BACKUP_FORMAT_VERSION;
+  const {selected, complete} = items.length
+    ? await chooseJsonBatch("復元するリンク集を選択", "選択したリンク集を復元", items, {
+      completeActionLabel:fullBackup ? "全データを復元" : undefined,
+      description:fullBackup
+        ? "選択したリンク集だけを復元できます。「全データを復元」を選ぶと設定・操作ログも含めて置き換わります。"
+        : "選択したリンク集とその表示設定を復元します。"
+    })
+    : {selected:[], complete:fullBackup};
+  if(!selected.length && !complete) return;
+
+  const accountNotice = selected.some(item => hasPlaintextImportAccounts(item.linkData))
     ? "\n平文のアカウント情報は暗号化して保存します。必要に応じてマスターパスフレーズの設定または入力を求めます。"
     : "";
-  if(!confirm("リンク集 " + linkKeys.length + "件と設定・操作ログを復元します。\nこのブラウザの登録内容はバックアップの内容に置き換わります。" + accountNotice + "\n復元しますか？")){
+  const restoreNotice = complete
+    ? "リンク集 " + selected.length + "件と設定・操作ログを復元します。\nこのブラウザの登録内容はバックアップの内容に置き換わります。"
+    : "選択したリンク集 " + selected.length + "件を復元します。\n同じ内部IDのリンク集は、選択したバックアップの内容に置き換わります。";
+  if(!confirm(restoreNotice + accountNotice + "\n復元しますか？")){
     return;
   }
-  const sealedLinks = await sealImportedLinks(linkData);
-  linkKeys.forEach((key, index) => {
-    entries[key] = JSON.stringify(sealedLinks[index]);
-  });
+  const sealedLinks = await sealImportedLinks(selected.map(item => item.linkData));
+  if(complete){
+    selected.forEach(({key}, index) => {
+      entries[key] = JSON.stringify(sealedLinks[index]);
+    });
+  }else{
+    entries = mergeSelectedBackupEntries(entries, items, selected, sealedLinks);
+  }
   document.getElementById("inputKey").value = "";
   document.getElementById("includeAreaBUnselected").checked = false;
   restoreBackupEntries(entries);
@@ -1318,7 +1414,7 @@ async function chooseBatchJsonExport(){
     alert("出力できる登録データがありません。");
     return;
   }
-  const selected = await chooseJsonBatch("出力するJSONを選択", "次へ", items);
+  const {selected} = await chooseJsonBatch("出力するJSONを選択", "次へ", items);
   if(!selected.length) return;
   if(selected.some(item => item.linkData)){
     chooseAccountExport(mode => exportSelectedJsonFiles(selected, mode));
@@ -1572,8 +1668,8 @@ textarea{
   <h2 id="storageBackupTitle">データ移行</h2>
   <p>リンク情報、表示設定、拡張設定、操作ログを1つのJSONに出力し、別のブラウザで復元できます。</p>
   <p>出力時にアカウント情報を含めるか選べます。自分で出力したファイルを使い、安全な場所に保管してください。</p>
-  <p>復元すると、このブラウザの登録内容が置き換わります。</p>
-  <button type="button" onclick="chooseAccountExport(exportStorageBackup)">完全バックアップを出力</button>
+  <p>リンク集ごとに出力・復元する対象を選べます。全データを復元すると、このブラウザの登録内容が置き換わります。</p>
+  <button type="button" onclick="chooseStorageBackupExport()">完全バックアップを出力</button>
   <button type="button" onclick="chooseBatchJsonExport()">個別JSONを一括出力</button>
   <input type="file" id="storageBackupFile" accept=".json,application/json" hidden onchange="importStorageBackup(this)">
   <button type="button" onclick="document.getElementById('storageBackupFile').click()">バックアップを復元</button>
