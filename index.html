@@ -8,6 +8,7 @@
   <script src="link_export.js"></script>
   <script src="account_crypto.js"></script>
   <script src="password_peek.js"></script>
+  <script src="area_b_order.js"></script>
   <script src="icon_catalog.json.js"></script>
   <script src="area_c_icon_mapinfo.js"></script>
   <script src="function_enhancement.js"></script>
@@ -612,11 +613,13 @@ function refreshAreaBWithVisibility(nextVisibleLinkIds, nextAreaBVisibleLinkIds)
 }
 
 function handleLinkStorageMessage(event){
-  if(!event.data || event.data["type"] != "HTML-JavaScript-LinkLists.refreshAreaB"){
-    return;
-  }
   const editorFrame = document.getElementById("iFrameArea");
   if(!editorFrame || event.source !== editorFrame.contentWindow) return;
+  if(event.data?.type === "HTML-JavaScript-LinkLists.reorderAreaB"){
+    reorderAreaB();
+    return;
+  }
+  if(event.data?.type !== "HTML-JavaScript-LinkLists.refreshAreaB") return;
   if(Array.isArray(event.data["visibleLinkIds"]) && Array.isArray(event.data["areaBVisibleLinkIds"])){
     refreshAreaBWithVisibility(event.data["visibleLinkIds"], event.data["areaBVisibleLinkIds"]);
     return;
@@ -1168,6 +1171,7 @@ function getBackupStorageKeys(){
     ...linkListKeys.map(getLinkStorageKey),
     LINK_VISIBILITY_STORAGE_KEY,
     AREA_B_VISIBILITY_STORAGE_KEY,
+    AREA_B_ORDER_STORAGE_KEY,
     ENHANCEMENT_STORAGE_KEY,
     OPERATION_LOG_STORAGE_KEY
   ];
@@ -1602,18 +1606,26 @@ function pageReload(){ // ページ再読み込み
   window.location.reload();
 }
 
+function reorderAreaB(){
+  const form = document.forms.areaB;
+  if(!form) return;
+  const rows = [...form.children];
+  const ordered = orderAreaBLinks(rows, row =>
+    normalizeLinkInfoId(row.querySelector("input[name='areaB1']").value)
+  );
+  form.append(...ordered);
+}
+
 function showAreaB()
 {
     let wStr = "";
-    let linksno = 0;
     wStr += "<form name='areaB'>";
-    for(lp0=0; lp0< load_arr.length; lp0++){
-        const linkInfo = load_arr[lp0]["info"];
+    const orderedLinks = orderAreaBLinks(load_arr, linkData => normalizeLinkInfoId(linkData.info.ID));
+    for(const {info:linkInfo} of orderedLinks){
         const linkInfoId = normalizeLinkInfoId(linkInfo["ID"]);
         if (!isLinkInfoVisible(linkInfoId)) {
           continue;
         }
-        linksno = lp0 + 1;
         const checkedAttr = (!isAreaBFilterActive || b1key.includes(linkInfoId)) ? "checked='checked'" : "";
         wStr += "<label>";
         wStr += "<div class='div_f1'>";

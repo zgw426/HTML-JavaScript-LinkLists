@@ -4,6 +4,7 @@
   <script src="link_export.js"></script>
   <script src="account_crypto.js"></script>
   <script src="password_peek.js"></script>
+  <script src="area_b_order.js"></script>
   <style>
     .password_toggle {
       display: inline-flex;
@@ -598,22 +599,53 @@ function escapeHtml(value){
     .replace(/'/g, "&#39;");
 }
 
+function moveAreaBLink(listKey, offset){
+  if(offset !== -1 && offset !== 1) return;
+  const linkData = getLinkDataFromStorage(listKey);
+  if(!linkData) return;
+  const order = orderAreaBLinks(getAllLinkInfoIds(), id => id);
+  const visibleIds = getVisibleLinkIds();
+  const visibleOrder = order.filter(id => visibleIds.includes(id));
+  const id = normalizeLinkInfoId(linkData.info.ID);
+  const index = visibleOrder.indexOf(id);
+  if(index < 0 || index + offset < 0 || index + offset >= visibleOrder.length) return;
+
+  const position = order.indexOf(id);
+  const nextPosition = order.indexOf(visibleOrder[index + offset]);
+  [order[position], order[nextPosition]] = [order[nextPosition], order[position]];
+  try {
+    storage.setItem(AREA_B_ORDER_STORAGE_KEY, JSON.stringify(order));
+  } catch (error) {
+    alert("AreaBの並び順を保存できませんでした。");
+    return;
+  }
+
+  if(parent !== window){
+    parent.postMessage({type:"HTML-JavaScript-LinkLists.reorderAreaB"},
+      location.protocol === "file:" ? "*" : location.origin);
+  }
+  renderLinkStorageControls();
+  const suffix = offset < 0 ? "up" : "down";
+  const moveButton = document.getElementById(listKey + "_area_b_" + suffix);
+  const fallback = document.getElementById(listKey + "_area_b_" + (offset < 0 ? "down" : "up"));
+  (moveButton?.disabled ? fallback : moveButton)?.focus();
+}
+
 function renderLinkStorageControls(){
   let controlsHtml = "";
   const visibleLinkIds = getVisibleLinkIds();
   const areaBVisibleLinkIds = getAreaBVisibleLinkIds();
   const enhancementData = getEnhancementDataFromStorage();
 
-  controlsHtml += "<HR>";
+  const registeredLinks = linkListKeys.map(listKey => ({listKey, linkData:getLinkDataFromStorage(listKey)}))
+    .filter(({linkData}) => linkData != null);
+  const orderedLinks = orderAreaBLinks(registeredLinks, ({linkData}) => normalizeLinkInfoId(linkData.info.ID));
+  const visibleOrder = orderedLinks.map(({linkData}) => normalizeLinkInfoId(linkData.info.ID))
+    .filter(id => visibleLinkIds.includes(id));
+  controlsHtml += "<HR><p>AreaBの並び順は「上へ」「下へ」で変更できます。</p>";
   controlsHtml += "<form name='linkStorageControls'>";
 
-  for(let keyIndex = 0; keyIndex < linkListKeys.length; keyIndex++){
-    const listKey = linkListKeys[keyIndex];
-    const linkData = getLinkDataFromStorage(listKey);
-    if(linkData == null){
-      continue;
-    }
-
+  for(const {listKey, linkData} of orderedLinks){
     const linkInfo = linkData["info"];
     const linkInfoId = normalizeLinkInfoId(linkInfo["ID"]);
     const checkedAttr = visibleLinkIds.includes(linkInfoId) ? "checked='checked'" : "";
@@ -625,6 +657,11 @@ function renderLinkStorageControls(){
     controlsHtml += " 常時表示";
     controlsHtml += "<input type='checkbox' name='areaBVisibleLinkInfoId' value='" + escapeHtml(linkInfoId) + "' onclick='updateAreaBVisibleLinksFromForm(this.name, this.value, this.checked)' " + areaBCheckedAttr + " " + areaBDisabledAttr + ">";
     controlsHtml += " AreaB初期表示";
+    const position = visibleOrder.indexOf(linkInfoId);
+    const upDisabled = position <= 0 ? " disabled" : "";
+    const downDisabled = position < 0 || position === visibleOrder.length - 1 ? " disabled" : "";
+    controlsHtml += " <button type='button' id='" + listKey + "_area_b_up' onclick='moveAreaBLink(\"" + listKey + "\", -1)'" + upDisabled + ">上へ</button>";
+    controlsHtml += " <button type='button' id='" + listKey + "_area_b_down' onclick='moveAreaBLink(\"" + listKey + "\", 1)'" + downDisabled + ">下へ</button>";
     controlsHtml += " <input type='button' value='登録内容の更新' onclick='root_flow(\"" + listKey + "\")' />";
     controlsHtml += "<HR>";    
     controlsHtml += "<b>" + escapeHtml(linkInfo["Title"] || "（Title未設定）") + "</b>";
@@ -705,6 +742,10 @@ function deleteStoredLinkData(listKey){
   }
 
   deleteLinkDataFromStorage(listKey);
+  const order = readAreaBOrder();
+  if(order.includes(linkInfo["ID"])){
+    storage.setItem(AREA_B_ORDER_STORAGE_KEY, JSON.stringify(order.filter(id => id !== linkInfo["ID"])));
+  }
   saveVisibleLinkIds(getVisibleLinkIds().filter(infoId => infoId != linkInfo["ID"]));
   saveAreaBVisibleLinkIds(getAreaBVisibleLinkIds().filter(infoId => infoId != linkInfo["ID"]));
 
