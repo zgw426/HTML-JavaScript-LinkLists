@@ -739,7 +739,7 @@ function makeImportDialogPanel(){
   return dialogPanel;
 }
 
-function getLinkImportConflictResolution(importedFile, registeredLinkData, suggestedInfoId, isValidImportedInfoId){
+function getLinkImportConflictResolution(importedFile, registeredLinkData, suggestedInfoId, isValidImportedInfoId, fileIndex, fileCount){
   return new Promise(resolve => {
     const importedLinkData = importedFile["jsonData"];
     const importedInfo = importedLinkData["info"];
@@ -770,6 +770,7 @@ function getLinkImportConflictResolution(importedFile, registeredLinkData, sugge
 
     dialogPanel.innerHTML = ""
       + "<h3>リンクJSONの取込方法</h3>"
+      + "<p>" + (fileIndex + 1) + " / " + fileCount + " ファイル目。すべての取込方法を確認したあと、取込予定が表示されます。</p>"
       + "<p><b>" + escapeImportHtml(importedFile["fileName"]) + "</b><br>" + escapeImportHtml(conflictMessage) + "</p>"
       + registeredInfoHtml
       + "<p><b>取込対象:</b> " + escapeImportHtml(importedInfo["Title"] || "Title未設定") + "<br><small>"
@@ -788,6 +789,13 @@ function getLinkImportConflictResolution(importedFile, registeredLinkData, sugge
       + "<option value='overwrite'>インポートするデータで上書きする</option>"
       + "<option value='appendNote'>登録されているデータの note に、インポートするデータの note を追記する</option>"
       + "</select></label></div>"
+      + "<div id='linkImportOverwriteConfirm' hidden>"
+      + "<p id='linkImportOverwriteMessage'></p>"
+      + (fileIndex + 1 < fileCount
+        ? "<label><input type='checkbox' id='linkImportOverwriteRemaining'> 残りのID重複にも上書きを適用する</label>"
+        : "")
+      + "<div><button type='button' id='linkImportOverwriteBack'>戻る</button> "
+      + "<button type='button' id='linkImportOverwriteOk'>上書きで続ける</button></div></div>"
       + "<div style='margin-top:16px; text-align:right;'>"
       + "<input type='button' id='linkImportCancelButton' value='取込を中止' /> "
       + "<input type='button' id='linkImportOkButton' value='この方法で続ける' />"
@@ -799,11 +807,18 @@ function getLinkImportConflictResolution(importedFile, registeredLinkData, sugge
     const modeInputs = dialogPanel.querySelectorAll("input[name='linkImportConflictMode']");
     const duplicateStrategyArea = dialogPanel.querySelector("#linkImportDuplicateStrategyArea");
     const duplicateStrategySelect = dialogPanel.querySelector("#linkImportDuplicateStrategySelect");
+    const overwriteConfirmation = dialogPanel.querySelector("#linkImportOverwriteConfirm");
+    const overwriteRemaining = dialogPanel.querySelector("#linkImportOverwriteRemaining");
+    const continueButton = dialogPanel.querySelector("#linkImportOkButton");
+    const overwriteBack = dialogPanel.querySelector("#linkImportOverwriteBack");
     const closeDialog = (selectedOptions) => {
       document.body.removeChild(dialogOverlay);
       resolve(selectedOptions);
     };
     const updateDuplicateStrategyVisibility = () => {
+      overwriteConfirmation.hidden = true;
+      continueButton.hidden = false;
+      if(overwriteRemaining) overwriteRemaining.checked = false;
       const selectedMode = dialogPanel.querySelector("input[name='linkImportConflictMode']:checked");
       duplicateStrategyArea.style.display = selectedMode != null && selectedMode.value == "merge" ? "block" : "none";
     };
@@ -812,25 +827,33 @@ function getLinkImportConflictResolution(importedFile, registeredLinkData, sugge
       modeInputs[modeIndex].onchange = updateDuplicateStrategyVisibility;
     }
     dialogPanel.querySelector("#linkImportCancelButton").onclick = () => closeDialog(null);
-    dialogPanel.querySelector("#linkImportOkButton").onclick = () => {
+    overwriteBack.onclick = () => {
+      updateDuplicateStrategyVisibility();
+      continueButton.focus();
+    };
+    dialogPanel.querySelector("#linkImportOverwriteOk").onclick = () => {
+      closeDialog({mode:"overwrite", overwriteRemaining:overwriteRemaining?.checked === true});
+    };
+    continueButton.onclick = () => {
       const selectedMode = dialogPanel.querySelector("input[name='linkImportConflictMode']:checked");
       if(selectedMode == null){
         return;
       }
       if(selectedMode.value == "overwrite"){
         const overwriteTargetTitle = registeredInfo == null ? "登録済み情報" : "「" + (registeredInfo["Title"] || "Title未設定") + "」";
-        const overwriteConfirmed = confirm(
-          overwriteTargetTitle + "を完全に上書きします。\nこの操作を続けますか？"
-        );
-        if(!overwriteConfirmed){
-          return;
-        }
+        dialogPanel.querySelector("#linkImportOverwriteMessage").textContent =
+          overwriteTargetTitle + "を上書きにします。保存は最後の「取込実行」で行います。";
+        overwriteConfirmation.hidden = false;
+        continueButton.hidden = true;
+        overwriteBack.focus();
+        return;
       }
       closeDialog({
         "mode": selectedMode.value,
         "duplicateStrategy": duplicateStrategySelect.value
       });
     };
+    dialogPanel.querySelector("input[name='linkImportConflictMode']:checked")?.focus();
   });
 }
 
@@ -857,6 +880,7 @@ async function buildJsonImportPlan(importedJsonFiles){
   const stagedLinkDataByInfoId = new Map();
   const reservedInfoIds = new Set();
   const importPlan = [];
+  let overwriteRemainingConflicts = false;
 
   for(let infoId = 1; infoId <= 99; infoId++){
     const registeredLinkData = getLinkDataFromStorage(makeListKeyFromInfoId(infoId));
@@ -891,7 +915,10 @@ async function buildJsonImportPlan(importedJsonFiles){
     }
 
     const suggestedInfoId = getFirstAvailableImportInfoId(reservedInfoIds);
-    const resolution = await getLinkImportConflictResolution(importedFile, registeredLinkData, suggestedInfoId, isValidSourceInfoId);
+    const resolution = overwriteRemainingConflicts && isValidSourceInfoId
+      ? {mode:"overwrite"}
+      : await getLinkImportConflictResolution(importedFile, registeredLinkData, suggestedInfoId, isValidSourceInfoId,
+        importedFileIndex, importedJsonFiles.length);
     if(resolution == null){
       return null;
     }
@@ -925,6 +952,7 @@ async function buildJsonImportPlan(importedJsonFiles){
       continue;
     }
 
+    if(resolution.overwriteRemaining) overwriteRemainingConflicts = true;
     importedLinkData["info"]["ID"] = sourceInfoId;
     stagedLinkDataByInfoId.set(sourceInfoId, importedLinkData);
     importPlan.push({
@@ -1160,7 +1188,9 @@ function importLinkJsonFiles(files){
       }
       const importedCount = applyJsonImportPlan(importPlan);
       refreshAllAreas();
-      alert(importedCount + "件のファイルを取り込みました。");
+      const hasUnselectedNewLinks = linkItems.some(item => item.mode === "new" && !b1key.includes(item.targetInfoId));
+      alert(importedCount + "件のファイルを取り込みました。"
+        + (hasUnselectedNewLinks ? "\n追加したリンク集を表示するには、AreaBでチェックを入れてください。" : ""));
     })
     .catch(error => {
       alert("JSONを取り込めませんでした。\n" + error.message);
