@@ -35,6 +35,7 @@ let load_arr = [];
 
 
 let list = [];
+const linkSourceTitles = new WeakMap();
 let listinfo = [];
 let visibleLinkIds = [];
 let isAreaBFilterActive = false;
@@ -1452,7 +1453,11 @@ function set_List(){
     const linkInfoId = normalizeLinkInfoId(load_arr[lp]["info"]["ID"]);
     const matchesAreaBSelection = !isAreaBFilterActive || b1key.includes(linkInfoId);
     if (visibleLinkIds.includes(linkInfoId) && (includeAreaBUnselected || matchesAreaBSelection)) {
-      list = list.concat(load_arr[lp]["list"]);
+      const sourceTitle = load_arr[lp].info.Title || "（Title未設定）";
+      for(const linkItem of load_arr[lp]["list"]){
+        linkSourceTitles.set(linkItem, sourceTitle);
+        list.push(linkItem);
+      }
       listinfo = listinfo.concat(load_arr[lp]["info"]);
     }
   }
@@ -2130,6 +2135,11 @@ function showAreaD()
       wStr += escapeHtml(list[lp0]["note"]);
       wStr += "</textarea><BR />";
 
+      const sourceTitle = linkSourceTitles.get(list[lp0]);
+      if(sourceTitle){
+        wStr += "<strong>" + escapeHtml(sourceTitle) + "</strong>";
+        if(cateStr) wStr += " ";
+      }
       wStr += escapeHtml(cateStr);
       wStr += "</small>";
       wStr += "</div>";
