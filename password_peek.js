@@ -18,8 +18,12 @@ function installPasswordPeek(readPassword){
 
   function hide(){
     if(!activePeek) return;
-    activePeek.conceal();
+    const {button, field, pointerId} = activePeek;
     activePeek = null;
+    field.textContent = PASSWORD_MASK;
+    if(pointerId !== undefined && button.hasPointerCapture(pointerId)){
+      button.releasePointerCapture(pointerId);
+    }
   }
 
   function show(button, hold){
@@ -28,8 +32,12 @@ function installPasswordPeek(readPassword){
     if(!field?.matches(".password_value")) return;
     const password = readPassword(button);
     if(typeof password !== "string" || !password) return;
+    if(hold.pointerId !== undefined){
+      // Revealing a longer password can move the button away from the cursor.
+      button.setPointerCapture(hold.pointerId);
+    }
     field.textContent = password;
-    activePeek = {button, conceal: () => { field.textContent = PASSWORD_MASK; }, ...hold};
+    activePeek = {button, field, ...hold};
   }
 
   document.addEventListener("pointerdown", event => {
@@ -45,10 +53,8 @@ function installPasswordPeek(readPassword){
     }, true);
   }
 
-  document.addEventListener("pointerout", event => {
-    const peek = activePeek;
-    if(peek && peek.pointerId === event.pointerId && peek.button.contains(event.target)
-        && !peek.button.contains(event.relatedTarget)){
+  document.addEventListener("lostpointercapture", event => {
+    if(activePeek?.button === event.target && activePeek.pointerId === event.pointerId){
       hide();
     }
   });
