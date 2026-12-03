@@ -183,7 +183,7 @@
 -->
   <div id="form_area">※Web Storageのリンク情報をフォーム形式で表示※</div>
   <div id="savebutton_area">※更新ボタンを表示※</div>
-  <div id="message_area">※警告メッセージなどを表示※</div>
+  <div id="message_area" role="status">※警告メッセージなどを表示※</div>
 </section>
 <section id="tools_panel" class="editor_tab_panel" role="tabpanel" aria-labelledby="tools_tab" hidden>
   <section>
@@ -937,9 +937,6 @@ const itemDefinitions = [
 
 const BLANK_ACCOUNT_ROW_COUNT = 2;
 
-// formタグの情報を格納
-wStr = ""
-
 // 更新対象のWeb Storage情報
 let currentListKey = "";
 let isCreatingNewLinkData = false;
@@ -1105,6 +1102,21 @@ function setLinkInfoFormCells(linkInfo){
   return fieldHtml;
 }
 
+function renderLinkCollectionOptions(currentKey, currentInfo){
+  const collections = linkListKeys.flatMap(listKey => {
+    if(listKey === currentKey) return [{listKey, info:currentInfo}];
+    const data = getLinkDataFromStorage(listKey);
+    return data ? [{listKey, info:data.info}] : [];
+  });
+  return collections.map(({listKey, info}) => {
+    const isCurrent = listKey === currentKey;
+    const title = info.Title || "（Title未設定）";
+    const subtitle = info.NOTE ? " — " + info.NOTE : "";
+    return '<option value="' + listKey + '"' + (isCurrent ? ' selected' : '') + '>'
+      + escapeHtml(title + subtitle + (isCurrent ? "（現在の所属先）" : "")) + '</option>';
+  }).join("");
+}
+
 function set_form_flow(itemDefinitions, listItem){
   // 指定データをもとにフォームを作る。指定データがなければ値は空になる
   let formHtml = "";
@@ -1153,23 +1165,39 @@ function set_form_flow(itemDefinitions, listItem){
 }
 
 
-async function updateLinkStorageFromForm(){
-  const isNewLinkData = isCreatingNewLinkData;
-  let reassignedInfoId = null;
-  if(isNewLinkData && getLinkDataFromStorage(currentListKey) != null){
-    const availableListKey = getFirstAvailableListKey();
-    if(availableListKey == null){
-      document.getElementById("message_area").innerHTML = '<font color="red">空き番号がないため更新できませんでした</font>';
-      return;
-    }
-    currentListKey = availableListKey;
-    targetInfo["ID"] = Number(availableListKey.replace("list", ""));
-    reassignedInfoId = targetInfo["ID"];
+function saveLinkEditorChanges(changes){
+  if(changes.some(({key, before}) => storage.getItem(key) !== before)){
+    throw new Error("登録内容が変更されました。設定一覧から開き直してください。");
   }
+  const written = [];
+  try {
+    for(const change of changes){
+      storage.setItem(change.key, change.after);
+      written.push(change);
+    }
+  } catch(error) {
+    for(const {key, before} of written.reverse()){
+      if(before === null) storage.removeItem(key);
+      else storage.setItem(key, before);
+    }
+    throw error;
+  }
+}
+
+async function updateLinkStorageFromForm(button){
+  const isNewLinkData = isCreatingNewLinkData;
+  const listKey = isNewLinkData && getLinkDataFromStorage(currentListKey) != null
+    ? getFirstAvailableListKey() : currentListKey;
+  const message = document.getElementById("message_area");
+  if(listKey == null){
+    message.textContent = "空き番号がないため更新できませんでした";
+    return;
+  }
+  const reassigned = listKey !== currentListKey;
   const linkData = {
     "info": {
       "Title": targetInfo["Title"],
-      "ID": normalizeLinkInfoId(targetInfo["ID"]),
+      "ID": reassigned ? Number(listKey.slice(4)) : normalizeLinkInfoId(targetInfo["ID"]),
       "NOTE": targetInfo["NOTE"]
     },
     "list": []
@@ -1177,6 +1205,9 @@ async function updateLinkStorageFromForm(){
   let currentItem = {};
   let currentAccounts = [];
   let currentAccount = {};
+  let destinationKey = listKey;
+  let rowIndex = 0;
+  const destinations = [];
   let shouldWrite = true;
   let fieldName = "";
   let fieldValue= "";
@@ -1194,8 +1225,13 @@ async function updateLinkStorageFromForm(){
       case "linkInfoNote":
         linkData["info"]["NOTE"] = fieldValue;
         break;
+      case "linkCollection":
+        destinationKey = fieldValue;
+        break;
       case "icon":
-        currentItem = {};
+        currentItem = {...targetList[rowIndex++]};
+        delete currentItem.icon;
+        delete currentItem.accounts;
         currentAccounts = [];
         currentAccount = {};
         if(fieldValue != ""){
@@ -1241,8 +1277,9 @@ async function updateLinkStorageFromForm(){
         }
         if(shouldWrite){
           linkData["list"].push(currentItem);
+          destinations.push(destinationKey);
         }
-        currentItem = {};
+        destinationKey = listKey;
         currentAccounts = [];
         currentAccount = {};
         shouldWrite = true;
@@ -1257,18 +1294,36 @@ async function updateLinkStorageFromForm(){
     return;
   }
 
+  button.disabled = true;
+  formElements.inert = true;
   try {
     const revision = editorRevision;
-    const listKey = currentListKey;
     const storageKey = getLinkStorageKey(listKey);
     const expectedValue = isNewLinkData ? null : editorStoredValue;
+    const moveTargets = new Map();
+    for(const key of new Set(destinations)){
+      if(key === listKey) continue;
+      const targetStorageKey = getLinkStorageKey(key);
+      const before = storage.getItem(targetStorageKey);
+      const data = linkListKeys.includes(key) && getLinkDataFromStorage(key);
+      if(!data) throw new Error("移動先のリンク集が見つかりません。設定一覧から開き直してください。");
+      moveTargets.set(key, {key:targetStorageKey, before, data});
+    }
     const encrypted = await requestAccountOperation("seal", {listKey, data:linkData});
     if(revision !== editorRevision) return;
-    if(storage.getItem(storageKey) !== expectedValue){
-      throw new Error("登録内容が変更されました。設定一覧から開き直してください。");
-    }
-    setLinkDataToStorage(listKey, encrypted);
-    editorStoredValue = storage.getItem(storageKey);
+    const moveMessages = [];
+    encrypted.list = encrypted.list.filter((item, index) => {
+      const target = moveTargets.get(destinations[index]);
+      if(!target) return true;
+      target.data.list.push(item);
+      moveMessages.push("「" + item.Name + "」を「" + (target.data.info.Title || "（Title未設定）") + "」に移動しました。");
+      return false;
+    });
+    const after = JSON.stringify(encrypted);
+    saveLinkEditorChanges([{key:storageKey, before:expectedValue, after},
+      ...Array.from(moveTargets.values(), ({key, before, data}) => ({key, before, after:JSON.stringify(data)}))]);
+    currentListKey = listKey;
+    editorStoredValue = after;
     if(isNewLinkData){
       addLinkInfoIdToVisibility(linkData["info"]["ID"]);
     }
@@ -1276,12 +1331,17 @@ async function updateLinkStorageFromForm(){
     renderLinkStorageControls();
     refreshParentAreaB(getVisibleLinkIds(), getAreaBVisibleLinkIds());
     isCreatingNewLinkData = false;
-    document.getElementById("message_area").innerHTML = reassignedInfoId == null
-      ? "更新しました"
-      : "編集中の内部IDが使用されたため、別の空きIDを割り当てて更新しました";
+    linkData.list = linkData.list.filter((_, index) => destinations[index] === listKey);
+    renderLinkEditorForm(listKey, linkData);
+    message.textContent = moveMessages.join(" ") || (reassigned
+      ? "編集中の内部IDが使用されたため、別の空きIDを割り当てて更新しました"
+      : "更新しました");
   } catch (error) {
     console.error("Failed to update Web Storage:", error);
-    document.getElementById("message_area").textContent = "更新できませんでした。 " + error.message;
+    message.textContent = "更新できませんでした。 " + error.message;
+  } finally {
+    button.disabled = false;
+    formElements.inert = false;
   }
 }
 
@@ -1318,7 +1378,6 @@ function set_init(){
   editorRevision++;
   document.getElementById("form_area").innerHTML = "";
   document.getElementById("message_area").innerHTML = "";
-  wStr = "";
   activeIconInput = null;
   document.getElementById("savebutton_area").innerHTML = "";  // 更新ボタンを消す
 }
@@ -1360,16 +1419,21 @@ async function root_flow(selectedListKey){
   }
   if(revision !== editorRevision) return;
   editorStoredValue = storedValue;
-  wStr += '<form name="linklist" onsubmit="return false">';
+  renderLinkEditorForm(selectedListKey, targetData);
+}
 
+function renderLinkEditorForm(listKey, targetData){
+  let wStr = '<form name="linklist" onsubmit="return false">';
   targetList = targetData["list"];
   targetInfo = targetData["info"];
+  activeIconInput = null;
   wStr += setLinkInfoFormCells(targetInfo);
   wStr += "<HR />";
 
-  for (const listIndex in targetList) {
-    // jsonデータを設定値にしてフォームを作る
-    wStr += set_form_flow(itemDefinitions,targetList[listIndex]);
+  const collectionOptions = renderLinkCollectionOptions(listKey, targetInfo);
+  for (const item of targetList) {
+    wStr += '<label>所属するリンク集 <select name="linkCollection">' + collectionOptions + '</select></label><br>';
+    wStr += set_form_flow(itemDefinitions, item);
     wStr += "<HR />";
   }
 
@@ -1384,7 +1448,7 @@ async function root_flow(selectedListKey){
   }
 
   wStr += '</form>';
-  wStr += '<input type="button" value="Web Storage更新" onclick="updateLinkStorageFromForm();" />';
+  wStr += '<input type="button" value="Web Storage更新" onclick="updateLinkStorageFromForm(this);" />';
 
   document.getElementById("form_area").innerHTML = wStr;
 }
