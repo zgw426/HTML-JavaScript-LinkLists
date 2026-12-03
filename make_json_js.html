@@ -655,8 +655,7 @@ function renderLinkStorageControls(){
     controlsHtml += "<div class='div_f1 link_storage_item' data-search-text='" + escapeHtml(searchText) + "'>";
     controlsHtml += "<input type='checkbox' name='visibleLinkInfoId' value='" + escapeHtml(linkInfoId) + "' onclick='updateVisibleLinksFromForm(this.name, this.value, this.checked)' " + checkedAttr + ">";
     controlsHtml += " 常時表示";
-    controlsHtml += "<input type='checkbox' name='areaBVisibleLinkInfoId' value='" + escapeHtml(linkInfoId) + "' onclick='updateAreaBVisibleLinksFromForm(this.name, this.value, this.checked)' " + areaBCheckedAttr + " " + areaBDisabledAttr + ">";
-    controlsHtml += " AreaB初期表示";
+    controlsHtml += " <label><input type='checkbox' name='areaBVisibleLinkInfoId' value='" + escapeHtml(linkInfoId) + "' onclick='updateAreaBVisibleLinksFromForm(this.name, this.value, this.checked)' " + areaBCheckedAttr + " " + areaBDisabledAttr + "> 起動時に選択</label>";
     const position = visibleOrder.indexOf(linkInfoId);
     const upDisabled = position <= 0 ? " disabled" : "";
     const downDisabled = position < 0 || position === visibleOrder.length - 1 ? " disabled" : "";
