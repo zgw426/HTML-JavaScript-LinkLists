@@ -605,13 +605,14 @@ function moveAreaBLink(listKey, offset){
   if(!linkData) return;
   const order = orderAreaBLinks(getAllLinkInfoIds(), id => id);
   const visibleIds = getVisibleLinkIds();
-  const visibleOrder = order.filter(id => visibleIds.includes(id));
+  const startupIds = new Set(getAreaBVisibleLinkIds());
   const id = normalizeLinkInfoId(linkData.info.ID);
-  const index = visibleOrder.indexOf(id);
-  if(index < 0 || index + offset < 0 || index + offset >= visibleOrder.length) return;
+  const groupOrder = order.filter(otherId => visibleIds.includes(otherId) && startupIds.has(otherId) === startupIds.has(id));
+  const index = groupOrder.indexOf(id);
+  if(index < 0 || index + offset < 0 || index + offset >= groupOrder.length) return;
 
   const position = order.indexOf(id);
-  const nextPosition = order.indexOf(visibleOrder[index + offset]);
+  const nextPosition = order.indexOf(groupOrder[index + offset]);
   [order[position], order[nextPosition]] = [order[nextPosition], order[position]];
   try {
     storage.setItem(AREA_B_ORDER_STORAGE_KEY, JSON.stringify(order));
@@ -640,9 +641,14 @@ function renderLinkStorageControls(){
   const registeredLinks = linkListKeys.map(listKey => ({listKey, linkData:getLinkDataFromStorage(listKey)}))
     .filter(({linkData}) => linkData != null);
   const orderedLinks = orderAreaBLinks(registeredLinks, ({linkData}) => normalizeLinkInfoId(linkData.info.ID));
-  const visibleOrder = orderedLinks.map(({linkData}) => normalizeLinkInfoId(linkData.info.ID))
-    .filter(id => visibleLinkIds.includes(id));
-  controlsHtml += "<HR><p>AreaBの並び順は「上へ」「下へ」で変更できます。</p>";
+  const groupOrders = {selected:[], unselected:[]};
+  for(const {linkData} of orderedLinks){
+    const id = normalizeLinkInfoId(linkData.info.ID);
+    if(!visibleLinkIds.includes(id)) continue;
+    const group = areaBVisibleLinkIds.includes(id) ? groupOrders.selected : groupOrders.unselected;
+    group.push(id);
+  }
+  controlsHtml += "<HR><p>左側の一覧は、同じグループ内で「上へ」「下へ」を押して並べ替えられます。</p>";
   controlsHtml += "<form name='linkStorageControls'>";
 
   for(const {listKey, linkData} of orderedLinks){
@@ -655,10 +661,11 @@ function renderLinkStorageControls(){
     controlsHtml += "<div class='div_f1 link_storage_item' data-search-text='" + escapeHtml(searchText) + "'>";
     controlsHtml += "<input type='checkbox' name='visibleLinkInfoId' value='" + escapeHtml(linkInfoId) + "' onclick='updateVisibleLinksFromForm(this.name, this.value, this.checked)' " + checkedAttr + ">";
     controlsHtml += " 常時表示";
-    controlsHtml += " <label><input type='checkbox' name='areaBVisibleLinkInfoId' value='" + escapeHtml(linkInfoId) + "' onclick='updateAreaBVisibleLinksFromForm(this.name, this.value, this.checked)' " + areaBCheckedAttr + " " + areaBDisabledAttr + "> 起動時に選択</label>";
-    const position = visibleOrder.indexOf(linkInfoId);
+    controlsHtml += " <label><input type='checkbox' id='" + listKey + "_startup_selection' name='areaBVisibleLinkInfoId' value='" + escapeHtml(linkInfoId) + "' onclick='updateAreaBVisibleLinksFromForm(this.name, this.value, this.checked)' " + areaBCheckedAttr + " " + areaBDisabledAttr + "> 起動時に選択</label>";
+    const groupOrder = areaBVisibleLinkIds.includes(linkInfoId) ? groupOrders.selected : groupOrders.unselected;
+    const position = groupOrder.indexOf(linkInfoId);
     const upDisabled = position <= 0 ? " disabled" : "";
-    const downDisabled = position < 0 || position === visibleOrder.length - 1 ? " disabled" : "";
+    const downDisabled = position < 0 || position === groupOrder.length - 1 ? " disabled" : "";
     controlsHtml += " <button type='button' id='" + listKey + "_area_b_up' onclick='moveAreaBLink(\"" + listKey + "\", -1)'" + upDisabled + ">上へ</button>";
     controlsHtml += " <button type='button' id='" + listKey + "_area_b_down' onclick='moveAreaBLink(\"" + listKey + "\", 1)'" + downDisabled + ">下へ</button>";
     controlsHtml += " <input type='button' value='登録内容の更新' onclick='root_flow(\"" + listKey + "\")' />";
@@ -726,6 +733,9 @@ function updateAreaBVisibleLinksFromForm(controlName, changedValue, checked){
   }
 
   saveAreaBVisibleLinkIds(areaBVisibleLinkInfoIds);
+  const activeId = document.activeElement?.id;
+  renderLinkStorageControls();
+  if(activeId) document.getElementById(activeId)?.focus();
   refreshParentAreaB(getVisibleLinkIds(), getAreaBVisibleLinkIds());
 }
 

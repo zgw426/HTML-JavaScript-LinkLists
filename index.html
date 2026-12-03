@@ -548,23 +548,25 @@ function isLinkInfoVisible(linkInfoId){
   return visibleLinkIds.includes(normalizeLinkInfoId(linkInfoId));
 }
 
-function loadAreaBVisibleLinkIds(){
+function getStartupSelectedLinkIds(){
   const storedValue = storage.getItem(AREA_B_VISIBILITY_STORAGE_KEY);
   if(storedValue == null){
-    b1key = b1key.concat(visibleLinkIds);
-    isAreaBFilterActive = true;
-    return;
+    return visibleLinkIds;
   }
 
   try {
     const storedIds = JSON.parse(storedValue);
-    b1key = Array.isArray(storedIds)
-      ? b1key.concat(normalizeLinkInfoIds(storedIds).filter(infoId => visibleLinkIds.includes(infoId)))
-      : b1key.concat(visibleLinkIds);
+    return Array.isArray(storedIds)
+      ? normalizeLinkInfoIds(storedIds).filter(infoId => visibleLinkIds.includes(infoId))
+      : visibleLinkIds;
   } catch (error) {
     console.warn("Invalid AreaB visible link ids in Web Storage:", error);
-    b1key = b1key.concat(visibleLinkIds);
+    return visibleLinkIds;
   }
+}
+
+function loadAreaBVisibleLinkIds(){
+  b1key = b1key.concat(getStartupSelectedLinkIds());
   isAreaBFilterActive = true;
 }
 
@@ -1572,6 +1574,17 @@ main div.areaB {
     overflow-x: hidden;
     background-color: #D3D3D3;
 }
+.areaB_link_group {
+    margin-bottom: 6px;
+}
+.areaB_link_group summary {
+    padding: 5px;
+    font-weight: bold;
+    cursor: pointer;
+}
+.areaB_group_links label {
+    display: block;
+}
 main div.areaC {
     width: calc(20% - 10px);
     height: calc(100% - 10px);
@@ -1740,17 +1753,21 @@ function pageReload(){ // ページ再読み込み
 function reorderAreaB(){
   const form = document.forms.areaB;
   if(!form) return;
-  const rows = [...form.children];
-  const ordered = orderAreaBLinks(rows, row =>
-    normalizeLinkInfoId(row.querySelector("input[name='areaB1']").value)
-  );
-  form.append(...ordered);
+  for(const group of form.querySelectorAll(".areaB_group_links")){
+    const ordered = orderAreaBLinks(group.children, row =>
+      normalizeLinkInfoId(row.querySelector("input[name='areaB1']").value)
+    );
+    group.append(...ordered);
+  }
 }
 
 function showAreaB()
 {
-    let wStr = "";
-    wStr += "<form name='areaB'>";
+    const startupIds = new Set(getStartupSelectedLinkIds());
+    const groups = {
+        selected: {title:"起動時に選択", rows:[]},
+        unselected: {title:"起動時に未選択", rows:[]}
+    };
     const orderedLinks = orderAreaBLinks(load_arr, linkData => normalizeLinkInfoId(linkData.info.ID));
     for(const {info:linkInfo} of orderedLinks){
         const linkInfoId = normalizeLinkInfoId(linkInfo["ID"]);
@@ -1758,12 +1775,19 @@ function showAreaB()
           continue;
         }
         const checkedAttr = (!isAreaBFilterActive || b1key.includes(linkInfoId)) ? "checked='checked'" : "";
-        wStr += "<label>";
-        wStr += "<div class='div_f1'>";
-        wStr += "<input type='checkbox' name='areaB1' value='" + escapeHtml(linkInfoId) + "' onclick='selectEventFlowB(this.name, this.value, this.checked)' " + checkedAttr + ">" + escapeImportHtml(linkInfo["Title"] || "Title未設定");
-        wStr += "<BR />　<small>"+ escapeImportHtml(linkInfo["NOTE"] || "") +"</small>";
-        wStr += "</div>";
-        wStr += "</label>";
+        let row = "<label class='div_f1'>";
+        row += "<input type='checkbox' name='areaB1' value='" + escapeHtml(linkInfoId) + "' onclick='selectEventFlowB(this.name, this.value, this.checked)' " + checkedAttr + ">" + escapeImportHtml(linkInfo["Title"] || "Title未設定");
+        row += "<BR />　<small>" + escapeImportHtml(linkInfo["NOTE"] || "") + "</small></label>";
+        const group = startupIds.has(linkInfoId) ? groups.selected : groups.unselected;
+        group.rows.push(row);
+    }
+    let wStr = "<form name='areaB'>";
+    for(const [name, {title, rows}] of Object.entries(groups)){
+        if(rows.length === 0) continue;
+        const id = "areaB_startup_" + name;
+        const open = document.getElementById(id)?.open ?? (name === "selected");
+        wStr += "<details id='" + id + "' class='areaB_link_group'" + (open ? " open" : "") + ">";
+        wStr += "<summary>" + title + "</summary><div class='areaB_group_links'>" + rows.join("") + "</div></details>";
     }
     wStr += "</form>";
     wStr += "<HR>";
