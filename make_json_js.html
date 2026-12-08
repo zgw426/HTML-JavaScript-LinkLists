@@ -4,6 +4,7 @@
   <script src="link_export.js"></script>
   <script src="account_crypto.js"></script>
   <script src="password_peek.js"></script>
+  <script src="link_preview.js"></script>
   <script src="area_b_order.js"></script>
   <style>
     .password_toggle {
@@ -199,6 +200,16 @@
     <p id="browser_trust_status" role="status"></p>
     <button type="button" id="forget_trust_button" onclick="runEditorTool('forgetTrust')" hidden>このブラウザの信頼を解除</button>
   </section>
+  <section>
+    <h3>小窓プレビュー</h3>
+    <form onsubmit="savePreviewHostSettings(); return false;">
+      <label for="link_preview_hosts">小窓ボタンを表示するドメイン</label>
+      <p id="link_preview_hosts_help">ドメイン名かURLを1行に1つ入力します。ドメイン名が完全に一致するリンクにボタンが表示されます。</p>
+      <textarea id="link_preview_hosts" rows="4" cols="45" aria-describedby="link_preview_hosts_help" spellcheck="false"></textarea>
+      <button type="submit">保存</button>
+      <p id="link_preview_hosts_status" role="status"></p>
+    </form>
+  </section>
   <p id="editor_tool_message" role="status"></p>
 </section>
 
@@ -237,7 +248,22 @@ function showEditorTab(tabName){
     tab.setAttribute("aria-selected", String(selected));
     document.getElementById(name + "_panel").hidden = !selected;
   }
-  if(tabName === "tools") refreshBrowserTrustStatus();
+  if(tabName === "tools"){
+    refreshBrowserTrustStatus();
+    document.getElementById("link_preview_hosts").value = linkPreview.getAllowedHosts().join("\n");
+    document.getElementById("link_preview_hosts_status").textContent = "";
+  }
+}
+
+function savePreviewHostSettings(){
+  const input = document.getElementById("link_preview_hosts");
+  const status = document.getElementById("link_preview_hosts_status");
+  try {
+    input.value = linkPreview.saveAllowedHosts(input.value).join("\n");
+    status.textContent = "小窓の表示設定を保存しました。";
+  } catch(error) {
+    status.textContent = error.message;
+  }
 }
 
 async function refreshBrowserTrustStatus(){

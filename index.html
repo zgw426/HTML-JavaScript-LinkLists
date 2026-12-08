@@ -8,6 +8,7 @@
   <script src="link_export.js"></script>
   <script src="account_crypto.js"></script>
   <script src="password_peek.js"></script>
+  <script src="link_preview.js"></script>
   <script src="area_b_order.js"></script>
   <script src="icon_catalog.json.js"></script>
   <script src="area_c_icon_mapinfo.js"></script>
@@ -1215,6 +1216,7 @@ function getBackupStorageKeys(){
     AREA_B_VISIBILITY_STORAGE_KEY,
     AREA_B_ORDER_STORAGE_KEY,
     ENHANCEMENT_STORAGE_KEY,
+    LINK_PREVIEW_HOSTS_STORAGE_KEY,
     OPERATION_LOG_STORAGE_KEY
   ];
 }
@@ -1318,6 +1320,8 @@ function parseStorageBackup(backup){
       if(!isValidEnhancementData(value)){
         throw new Error("拡張設定の形式が正しくありません。");
       }
+    }else if(key === LINK_PREVIEW_HOSTS_STORAGE_KEY){
+      if(!linkPreview.isValidAllowedHosts(value)) throw new Error("小窓の表示設定の形式が正しくありません。");
     }else if(!Array.isArray(value)){
       throw new Error("表示設定または操作ログの形式が正しくありません。");
     }
@@ -1674,9 +1678,136 @@ div.area100 {
     text-align  : left;
     background-color : #ffffff;
     border : solid 1px;
-    cursor : pointer;
-    overflow : scroll;
-
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+.link_url_text {
+    min-width: 0;
+    overflow-x: auto;
+    white-space: nowrap;
+}
+.link_preview_actions {
+    display: inline-flex;
+    flex: none;
+    gap: 2px;
+}
+.link_preview_actions button {
+    display: grid;
+    place-items: center;
+    width: 25px;
+    height: 25px;
+    padding: 0;
+    cursor: pointer;
+}
+.link_preview_actions svg {
+    width: 17px;
+    height: 17px;
+}
+body:not(.has_selected_preview) [data-preview-action="replace"] {
+    visibility: hidden;
+}
+#link_preview_stage {
+    position: fixed;
+    inset: 0 0 70px;
+    z-index: 10;
+    pointer-events: none;
+}
+.link_preview_window {
+    position: absolute;
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    border: 2px solid #767676;
+    border-radius: 7px;
+    background: white;
+    box-shadow: 0 6px 22px #0004;
+    pointer-events: auto;
+}
+.link_preview_window.selected {
+    border-color: #1857a5;
+}
+.link_preview_bar {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 3px 7px;
+    background: #eee;
+}
+.link_preview_window.selected .link_preview_bar {
+    background: #e5effd;
+}
+.link_preview_title,
+#link_preview_tray button {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.link_preview_title {
+    flex: 1;
+    min-width: 0;
+    border: 0;
+    background: transparent;
+    text-align: left;
+    font-weight: bold;
+    cursor: move;
+    touch-action: none;
+    user-select: none;
+}
+.link_preview_selected {
+    display: none;
+    font-size: .75rem;
+}
+.link_preview_window.selected .link_preview_selected {
+    display: inline;
+}
+.link_preview_bar button,
+.link_preview_bar a {
+    min-height: 26px;
+}
+.link_preview_bar a {
+    display: grid;
+    place-items: center;
+    min-width: 24px;
+}
+.link_preview_window iframe {
+    flex: 1;
+    width: 100%;
+    min-height: 0;
+    border: 0;
+}
+#link_preview_stage.dragging iframe {
+    pointer-events: none;
+}
+.link_preview_resize {
+    position: absolute;
+    width: 12px;
+    height: 12px;
+    touch-action: none;
+}
+.link_preview_resize.nw { top: 0; left: 0; cursor: nwse-resize; }
+.link_preview_resize.ne { top: 0; right: 0; cursor: nesw-resize; }
+.link_preview_resize.sw { bottom: 0; left: 0; cursor: nesw-resize; }
+.link_preview_resize.se { bottom: 0; right: 0; cursor: nwse-resize; }
+#link_preview_tray {
+    position: fixed;
+    inset: auto auto 32px 8px;
+    display: flex;
+    gap: 4px;
+    max-width: calc(100% - 16px);
+    overflow-x: auto;
+    z-index: 11;
+}
+#link_preview_tray button {
+    flex: 0 0 auto;
+    max-width: min(210px, 85vw);
+    min-height: 26px;
+    cursor: pointer;
+}
+.link_preview_window[hidden],
+#link_preview_tray[hidden] {
+    display: none;
 }
 
 textarea{
@@ -1707,6 +1838,8 @@ textarea{
   <div class="areaD" id="areaD">※AreaD※</div>
 </main>
 <div class="area100" id="area100"></div>
+<div id="link_preview_stage"></div>
+<div id="link_preview_tray" role="group" aria-label="最小化した小窓" hidden></div>
 <dialog id="operationLogDialog" aria-labelledby="operationLogTitle">
   <h2 id="operationLogTitle">操作ログ</h2>
   <div id="operationLogContent"></div>
@@ -1878,6 +2011,10 @@ window.addEventListener("message", async event => {
   if(document.getElementById("iFrameArea") === frame){
     event.source.postMessage({type:"LinkLists.accountResponse", id, ...response}, origin);
   }
+});
+
+window.addEventListener("storage", event => {
+  if(event.key === LINK_PREVIEW_HOSTS_STORAGE_KEY && !document.getElementById("iFrameArea")) showAreaD();
 });
 
 function selectLinkIconFromCatalog(iconName){
@@ -2115,6 +2252,7 @@ function getDisplayedLinkCount(){
 
 function showAreaD()
 {
+  const previewHosts = new Set(linkPreview.getAllowedHosts());
   hidePasswordPeek();
   let wStr = "";
   let isSelected = 1;
@@ -2169,7 +2307,8 @@ function showAreaD()
       wStr += "</a>";
       wStr += "<small>";
       wStr += "<div class='div_url'>";
-      wStr += escapeHtml(decoUrl || "");
+      wStr += linkPreview.renderButtons(linkUrl, list[lp0]["Name"], previewHosts);
+      wStr += "<span class='link_url_text'>" + escapeHtml(decoUrl || "") + "</span>";
       wStr += "</div>";
       const linkItem = list[lp0];
       const accounts = getLinkAccounts(linkItem);
@@ -2210,7 +2349,7 @@ function set_C1key_B1key(){
   const areaB1 = [];
   const areaB  = toElementArray(document.areaB.areaB1);
   const areaC1 = [];
-  const areaC  = toElementArray(document.areaC.areaC1);
+  const areaC  = toElementArray(document.areaC?.areaC1);
 
   isAreaBFilterActive = areaB.length > 0;
   for (let i = 0; i < areaB.length; i++) {
@@ -2409,6 +2548,7 @@ function selectEventFlowC(actionSource, changedValue, checked)
 
 //-----------------------------------
 // ROOTフロー：起動時の処理
+linkPreview.init();
 loadEnhancementDataFromStorage();
 refreshLoadArrFromStorage();
 loadVisibleLinkIds();
