@@ -14,6 +14,7 @@
   <script src="link_batch_editor.js"></script>
   <script src="area_b_order.js"></script>
   <script src="icon_catalog.json.js"></script>
+  <script src="link_icons.js"></script>
   <script src="area_c_icon_mapinfo.js"></script>
   <script src="function_enhancement.js"></script>
 <script>
@@ -47,7 +48,6 @@ let isAreaBFilterActive = false;
 let b1key  = new Array();  // list02_infoの情報
 let c1key  = new Array();  // categoryの情報
 let iptkey = new Array();  // 検索欄の情報
-let icons = new Array();  // 画像ファイル名
 let area100Str = "";
 let reiwa = ""; // 令和の年数
 
@@ -625,6 +625,11 @@ function refreshAreaBWithVisibility(nextVisibleLinkIds, nextAreaBVisibleLinkIds)
 function handleLinkStorageMessage(event){
   const editorFrame = document.getElementById("iFrameArea");
   if(!editorFrame || event.source !== editorFrame.contentWindow) return;
+  if(event.data?.type === "HTML-JavaScript-LinkLists.iconsUpdated"){
+    if(location.protocol !== "file:" && event.origin !== location.origin) return;
+    showEditorIconCatalog();
+    return;
+  }
   if(event.data?.type === "HTML-JavaScript-LinkLists.tagsUpdated"){
     if(location.protocol !== "file:" && event.origin !== location.origin) return;
     refreshLoadArrFromStorage();
@@ -1229,6 +1234,8 @@ function getBackupStorageKeys(){
     ENHANCEMENT_STORAGE_KEY,
     LINK_PREVIEW_HOSTS_STORAGE_KEY,
     LINK_TAG_CATALOG_STORAGE_KEY,
+    LINK_HIDDEN_ICONS_STORAGE_KEY,
+    LINK_REGISTERED_ICONS_STORAGE_KEY,
     OPERATION_LOG_STORAGE_KEY
   ];
 }
@@ -1341,6 +1348,8 @@ function parseStorageBackup(backup){
       if(!linkPreview.isValidAllowedHosts(value)) throw new Error("小窓の表示設定の形式が正しくありません。");
     }else if(key === LINK_TAG_CATALOG_STORAGE_KEY){
       if(!linkTags.validCatalog(value)) throw new Error("タグ一覧の形式が正しくありません。");
+    }else if(key === LINK_HIDDEN_ICONS_STORAGE_KEY || key === LINK_REGISTERED_ICONS_STORAGE_KEY){
+      if(!linkIcons.validIconNames(value)) throw new Error("アイコン設定の形式が正しくありません。");
     }else if(!Array.isArray(value)){
       throw new Error("表示設定または操作ログの形式が正しくありません。");
     }
@@ -2166,22 +2175,25 @@ function selectEventFilterIcon(argKey){
 }
 
 
-function editLinkInfo(tabName){
-  hidePasswordPeek();
+function showEditorIconCatalog(){
   let iconListHtml = "";
   iconListHtml += "<p>編集フォームのicon欄を選択してから、使用するアイコンをクリックしてください。</p>";
   iconListHtml += "<center>";
   // アイコン情報を表示
-  for (let iconName in icons) {
+  for(const iconName of linkIcons.availableIcons(load_arr)){
     iconListHtml += "<button type='button' class='div_f2' data-icon-name='" + escapeHtml(iconName) + "' onclick='selectLinkIconFromCatalog(this.dataset.iconName)'>";
-    iconListHtml += "<img src='icon/"+ escapeHtml(iconName) +"' alt='" + escapeHtml(iconName) + "' height='40'>";
+    iconListHtml += "<img src='" + escapeHtml(linkIcons.imagePath(iconName)) + "' alt='" + escapeHtml(iconName) + "' height='40'>";
     iconListHtml += "<BR/>";
     iconListHtml += escapeHtml(iconName);
     iconListHtml += "</button>";
   }
   iconListHtml += "</center>";
   document.getElementById("areaC").innerHTML = iconListHtml;
+}
 
+function editLinkInfo(tabName){
+  hidePasswordPeek();
+  showEditorIconCatalog();
   const editorUrl = tabName === "tools" ? "make_json_js.html#tools" : "make_json_js.html";
   let editorHtml = "<iframe id='iFrameArea' title='登録情報の管理' width='100%' height='100%' src='" + editorUrl + "'></iframe>";
   document.getElementById("areaD").innerHTML = editorHtml;
@@ -2253,12 +2265,8 @@ function showAreaC(showFlg, retainedTags = []){
   let wStr = "";
   let words = new Array();
   let kanas = new Array();
-  let tmpIcons = new Array();
-  words.length = kanas.length = icons.length = tmpIcons.length = 0;
   let wdcount = Object.create(null);
   let isSelected = 1;
-
-  tmpIcons = setAvailableIcons(tmpIcons);
 
   for(lpa=0; lpa<list.length; lpa++){
     lp0 = lpa;
@@ -2278,11 +2286,6 @@ function showAreaC(showFlg, retainedTags = []){
         words.push( list[lpa]["category"][lpf]["key"] );
         kanas.push(String(list[lpa]["category"][lpf]["kana"] ?? "").toLowerCase());
 
-        // ------------------- アイコン -------------------
-        if(hasIconValue(list[lpa]["icon"])){
-          tmpIcons.push(list[lpa]["icon"]);
-        }
-        // ------------------- アイコン -------------------
       }
       // 重複削除
       for (let i = 0; i < words.length; i++) {
@@ -2306,12 +2309,6 @@ function showAreaC(showFlg, retainedTags = []){
     if(exA > exB ) return 1;
     return 0;
   });
-
-  //昇順ソート(アイコン)
-  tmpIcons.sort();
-  for(let iconIndex=0; iconIndex < tmpIcons.length; iconIndex++){
-    icons[ tmpIcons[iconIndex] ] = tmpIcons[iconIndex];
-  }
 
   let headStr = "";
   let iconMapKey = "";
@@ -2393,16 +2390,6 @@ function setSelectFlg(tgtIcon, tgtName, tgtUrl, tgtCategory, tgtNote, tgtDecoUrl
     ctn *= rFlg[i];
   }
   return(ctn);
-}
-
-function setAvailableIcons(iconNames){
-  // リンク集の管理に表示するアイコンをカタログから設定
-  if(typeof iconCatalog !== "undefined" && Array.isArray(iconCatalog["icons"])){
-    for(let iconIndex = 0; iconIndex < iconCatalog["icons"].length; iconIndex++){
-      iconNames.push(iconCatalog["icons"][iconIndex]);
-    }
-  }
-  return iconNames;
 }
 
 // カテゴリ一覧に表示するカテゴリにチェックボックスを "選択" にするか判定
@@ -2492,7 +2479,9 @@ function showAreaD()
 
       // アイコン情報あれば表示
       if(hasIconValue(list[lp0]["icon"])){
-        wStr += "<img src='icon/"+ escapeHtml(list[lp0]["icon"]) +"' height='70' align='middle' hspace='3px' vspace='3px'>";
+        const name = list[lp0]["icon"];
+        const image = linkIcons.isIconName(name) ? linkIcons.imagePath(name) : "icon/" + name;
+        wStr += "<img src='" + escapeHtml(image) + "' height='70' align='middle' hspace='3px' vspace='3px'>";
       }
       wStr += escapeHtml(list[lp0]["Name"]);
       wStr += "</a>";

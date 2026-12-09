@@ -8,6 +8,8 @@
   <script src="link_edit_shared.js"></script>
   <script src="link_tags.js"></script>
   <script src="tag_manager.js"></script>
+  <script src="icon_catalog.json.js"></script>
+  <script src="link_icons.js"></script>
   <script src="area_b_order.js"></script>
   <style>
     .password_toggle {
@@ -191,6 +193,36 @@
     #tags_panel [data-tag-results] {
       margin: 6px 0;
     }
+    .icon_manager_grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(min(100%, 150px), 1fr));
+      gap: 8px;
+      padding: 0;
+      list-style: none;
+    }
+    .icon_manager_grid li {
+      display: grid;
+      justify-items: start;
+      align-content: start;
+      gap: 4px;
+      min-width: 0;
+      padding: 8px;
+      border: 1px solid #ccc;
+      overflow-wrap: anywhere;
+    }
+    .icon_manager_grid img {
+      width: 42px;
+      height: 42px;
+      object-fit: contain;
+    }
+    #icons_panel [data-icon-register],
+    .icon_manager_transfer {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+      margin-top: 6px;
+    }
   </style>
 </head>
 <body>
@@ -198,6 +230,7 @@
   <button type="button" id="settings_tab" class="editor_tab_button active" role="tab" aria-selected="true" aria-controls="settings_panel" onclick="showEditorTab('settings')">登録済み情報の設定</button>
   <button type="button" id="update_tab" class="editor_tab_button" role="tab" aria-selected="false" aria-controls="update_panel" onclick="showEditorTab('update')">登録内容の更新</button>
   <button type="button" id="tags_tab" class="editor_tab_button" role="tab" aria-selected="false" aria-controls="tags_panel" onclick="showEditorTab('tags')">タグ管理</button>
+  <button type="button" id="icons_tab" class="editor_tab_button" role="tab" aria-selected="false" aria-controls="icons_panel" onclick="showEditorTab('icons')">アイコン管理</button>
   <button type="button" id="tools_tab" class="editor_tab_button" role="tab" aria-selected="false" aria-controls="tools_panel" onclick="showEditorTab('tools')">ツールと設定</button>
 </div>
 <section id="settings_panel" class="editor_tab_panel" role="tabpanel" aria-labelledby="settings_tab">
@@ -228,6 +261,23 @@
   <p data-tag-status role="status"></p>
   <div data-tag-results></div>
   <button type="button" data-tag-more hidden>もっと表示</button>
+</section>
+<section id="icons_panel" class="editor_tab_panel" role="tabpanel" aria-labelledby="icons_tab" hidden>
+  <label>ファイル名で検索 <input type="search" data-icon-query></label>
+  <form data-icon-register>
+    <label>画像ファイル名 <input type="text" name="iconFilename" placeholder="example.png" required spellcheck="false"></label>
+    <button type="submit">登録</button>
+    <button type="button" data-icon-cancel>取消</button>
+  </form>
+  <div class="icon_manager_transfer">
+    <button type="button" data-icon-export>JSON出力</button>
+    <button type="button" data-icon-import>JSON取込</button>
+    <input type="file" data-icon-import-file accept=".json,application/json" hidden>
+  </div>
+  <p>リンクの編集時に選べるアイコンを設定できます。設定は切り替えるたびに保存されます。</p>
+  <p data-icon-message role="status"></p>
+  <p data-icon-count role="status"></p>
+  <ul class="icon_manager_grid" data-icon-results></ul>
 </section>
 <section id="tools_panel" class="editor_tab_panel" role="tabpanel" aria-labelledby="tools_tab" hidden>
   <section>
@@ -284,7 +334,7 @@ function normalizeLinkInfoIds(linkInfoIds){
 
 function showEditorTab(tabName){
   if(tabName !== "update") maskEditorPasswords();
-  for(const name of ["settings", "update", "tags", "tools"]){
+  for(const name of ["settings", "update", "tags", "icons", "tools"]){
     const selected = name === tabName;
     const tab = document.getElementById(name + "_tab");
     tab.classList.toggle("active", selected);
@@ -292,6 +342,7 @@ function showEditorTab(tabName){
     document.getElementById(name + "_panel").hidden = !selected;
   }
   if(tabName === "tags") tagManager.refresh();
+  if(tabName === "icons") refreshIconManager();
   if(tabName === "tools"){
     refreshBrowserTrustStatus();
     document.getElementById("link_preview_hosts").value = linkPreview.getAllowedHosts().join("\n");
@@ -1097,7 +1148,7 @@ function handleIconCatalogMessage(event){
     return;
   }
   const iconName = String(event.data["iconName"] || "");
-  if(!/^[A-Za-z0-9_.-]+\.png$/.test(iconName)){
+  if(!linkIcons.isIconName(iconName)){
     document.getElementById("message_area").innerHTML = '<font color="red">無効なアイコン名です</font>';
     return;
   }
@@ -1496,6 +1547,7 @@ renderLinkListButtons();
 set_init();  // 初期値設定
 renderLinkStorageControls();
 tagManager.init();
+const refreshIconManager = linkIcons.initManager(document.getElementById("icons_panel"));
 showEditorTab(location.hash === "#tools" ? "tools" : "settings");
 
 </script>

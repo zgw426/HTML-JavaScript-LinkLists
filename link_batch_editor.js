@@ -80,7 +80,8 @@ const linkBatchEditor = (() => {
     ].map(([key, ids]) => [key, {ids, before:storage.getItem(key)}]));
     const catalog = linkTags.catalogSnapshot();
     const tags = linkTags.buildIndex(load_arr, catalog.tags);
-    session = {collections, tagFilters, visibility, catalog, tags, cards:[], mounted:false, saving:false};
+    const iconChoices = linkIcons.availableIcons(load_arr);
+    session = {collections, tagFilters, visibility, catalog, tags, iconChoices, cards:[], mounted:false, saving:false};
     setEditing(true);
     status.textContent = "";
     if(document.getElementById("iFrameArea")) showAreaC(1, tagFilters);
@@ -192,10 +193,10 @@ const linkBatchEditor = (() => {
       '<option value="' + key + '"' + (key === selectedKey ? ' selected' : collection.deleted ? ' disabled' : '') + '>'
       + html(collectionLabel(collection)) + '</option>').join("");
     const currentIcon = item.icon || "";
-    const iconOptions = [...new Set(["", currentIcon, ...setAvailableIcons([])])].map(icon =>
+    const iconOptions = [...new Set(["", currentIcon, ...session.iconChoices])].map(icon =>
       '<option value="' + html(icon) + '"' + (icon === currentIcon ? ' selected' : '') + '>'
       + html(icon || "なし") + '</option>').join("");
-    const iconSrc = /^[\w.-]+$/.test(currentIcon) ? ' src="icon/' + currentIcon + '"' : " hidden";
+    const iconSrc = linkIcons.isIconName(currentIcon) ? ' src="' + html(linkIcons.imagePath(currentIcon)) + '"' : " hidden";
     const note = noteValue(item);
     const noteRows = note.split("\n").length + 1;
     return '<article class="div_f1 link_batch_card" data-edit-card="' + index + '" data-link-anchor="' + anchor + '">'
@@ -654,8 +655,8 @@ const linkBatchEditor = (() => {
       if(event.target.dataset.field !== "icon") return;
       const image = event.target.closest("[data-edit-card]").querySelector("[data-edit-icon]");
       const icon = event.target.value;
-      image.hidden = !/^[\w.-]+$/.test(icon);
-      if(!image.hidden) image.src = "icon/" + encodeURIComponent(icon);
+      image.hidden = !linkIcons.isIconName(icon);
+      if(!image.hidden) image.src = linkIcons.imagePath(icon);
     });
     window.addEventListener("beforeunload", event => {
       if(session && (session.saving || hasChanges())){
