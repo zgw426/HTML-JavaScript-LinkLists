@@ -78,7 +78,9 @@ const linkBatchEditor = (() => {
       [AREA_B_VISIBILITY_STORAGE_KEY, [...getStartupSelectedLinkIds()]],
       [AREA_B_ORDER_STORAGE_KEY, readAreaBOrder()]
     ].map(([key, ids]) => [key, {ids, before:storage.getItem(key)}]));
-    session = {collections, tagFilters, visibility, cards:[], mounted:false, saving:false};
+    const catalog = linkTags.catalogSnapshot();
+    const tags = linkTags.buildIndex(load_arr, catalog.tags);
+    session = {collections, tagFilters, visibility, catalog, tags, cards:[], mounted:false, saving:false};
     setEditing(true);
     status.textContent = "";
     if(document.getElementById("iFrameArea")) showAreaC(1, tagFilters);
@@ -164,8 +166,13 @@ const linkBatchEditor = (() => {
     return '<div class="link_batch_add"><button type="button" data-edit-action="add">＋ リンクを追加</button></div>';
   }
 
-  function formatTags(tags){
-    return (tags || []).map(({key, kana}) => '"' + key + '": "' + (kana || "") + '"').join("\n");
+  function renderTags(tags){
+    return "タグ " + tags.map((tag, index) => {
+      if(!linkTags.validTag(tag)) return "";
+      return '<span class="link_batch_tag_chip">' + html(tag.key)
+        + '<button type="button" data-edit-action="remove-tag" data-tag-index="' + index
+        + '" aria-label="' + html(linkTags.text(tag) + "を外す") + '" title="' + html(linkTags.text(tag) + "を外す") + '">×</button></span>';
+    }).join("") + '<button type="button" data-edit-action="choose-tags">＋ タグを選択</button>';
   }
 
   function noteValue(item){
@@ -175,7 +182,8 @@ const linkBatchEditor = (() => {
   function renderCard(item, source = null){
     const index = session.cards.length;
     const anchor = source ? cardAnchor(source) : "new:" + index;
-    session.cards.push({item, source, anchor, deleted:false, accountRows:null, opening:false});
+    const tags = Array.isArray(item.category) ? item.category : [];
+    session.cards.push({item, source, anchor, tags, deleted:false, accountRows:null, opening:false});
     const available = [...session.collections].filter(([, collection]) => !collection.deleted);
     const selectedKey = source?.listKey || (b1key.length === 1
       ? available.find(([, {data}]) => data.info.ID === b1key[0])?.[0]
@@ -204,7 +212,7 @@ const linkBatchEditor = (() => {
       + '<label>所属するリンク集<select data-field="collection"><option value="">選択してください</option>' + options + '</select></label>'
       + '<p data-link-collection-removed' + (session.collections.get(selectedKey)?.deleted ? '' : ' hidden')
       + '>このリンク集は削除予定です。リンクを残すには所属先を変更してください。</p>'
-      + '<label>タグ（例 ' + html('"名前": "よみ"') + '）<textarea rows="2" data-field="category" data-scroll-part="tags">' + html(formatTags(item.category)) + '</textarea></label>'
+      + '<div class="link_batch_tags" data-scroll-part="tags">' + renderTags(tags) + '</div>'
       + '</fieldset><p class="link_batch_error" role="status"></p></article>';
   }
 
@@ -279,7 +287,7 @@ const linkBatchEditor = (() => {
 
   function matchesOriginal(record, fields){
     return record.source && fields.collection.value === record.source.listKey
-      && fields.category.value === formatTags(record.item.category)
+      && JSON.stringify(record.tags) === JSON.stringify(record.item.category || [])
       && fields.note.value === noteValue(record.item)
       && ["Name", "kana", "URL", "icon"].every(key => fields[key].value === (record.item[key] || ""));
   }
@@ -294,22 +302,18 @@ const linkBatchEditor = (() => {
   function readCard(record){
     const fields = getCardFields(record);
     const values = Object.fromEntries(Object.entries(fields).map(([key, input]) => [key, input.value]));
-    const unchangedTags = values.category === formatTags(record.item.category);
     const accountEdits = readAccountEdits(record);
     if(matchesOriginal(record, fields) && accountEdits === null) return null;
 
-    const category = unchangedTags ? record.item.category || [] : parseCategoryInput(values.category);
     const error = !values.Name.trim() ? ["Name", "リンク名を入力してください。"]
       : !session.collections.has(values.collection) ? ["collection", "所属するリンク集を選んでください。"]
-      : session.collections.get(values.collection).deleted ? ["collection", "削除予定のリンク集以外を選んでください。"]
-      : !unchangedTags && category.length !== values.category.split("\n").filter(line => line.trim()).length
-        ? ["category", "タグは1行ずつ、例と同じ形式で入力してください。"] : null;
+      : session.collections.get(values.collection).deleted ? ["collection", "削除予定のリンク集以外を選んでください。"] : null;
     if(error){
       record.card.querySelector(".link_batch_error").textContent = error[1];
       fields[error[0]].focus({preventScroll:true});
       throw new Error(error[1]);
     }
-    const item = {...record.item, category};
+    const item = {...record.item, category:record.tags};
     for(const key of ["Name", "kana", "URL"]){
       if(values[key] !== (record.item[key] || "") || !record.source) item[key] = values[key].trim();
     }
@@ -328,6 +332,7 @@ const linkBatchEditor = (() => {
 
   function planChanges(){
     const changed = new Map();
+    const recent = new Set();
     function changeFor(listKey){
       if(!changed.has(listKey)){
         changed.set(listKey, {replacements:new Map(), appended:[]});
@@ -360,6 +365,11 @@ const linkBatchEditor = (() => {
       if(deletingSource && getCardFields(record).collection.value === source.listKey) continue;
       const edit = readCard(record);
       if(!edit) continue;
+      const originalTags = new Set((record.item.category || []).filter(linkTags.validTag).map(linkTags.tagId));
+      for(const tag of record.tags.filter(linkTags.validTag)){
+        const id = linkTags.tagId(tag);
+        if(!originalTags.has(id)) recent.add(id);
+      }
       if(source && !deletingSource){
         changeFor(source.listKey).replacements.set(source.index, edit.listKey === source.listKey ? edit.item : null);
       }
@@ -367,7 +377,7 @@ const linkBatchEditor = (() => {
         changeFor(edit.listKey).appended.push({item:edit.item, anchor:record.anchor});
       }
     }
-    return changed;
+    return {changed, recent};
   }
 
   function planMembership(changed){
@@ -424,15 +434,18 @@ const linkBatchEditor = (() => {
     if(!session || session.saving || session.cards.some(card => card.opening)) return;
     const scroll = captureScroll();
     try {
-      const changed = planChanges();
+      const {changed, recent} = planChanges();
       const positions = new Map();
       const appendedPositions = new Map();
       const membership = planMembership(changed);
       const drafts = [...changed].map(([listKey, change]) => ({listKey, ...session.collections.get(listKey), ...change}));
       const deletions = drafts.filter(draft => draft.remove);
+      const tagChange = drafts.some(draft => draft.remove || draft.replacements.size || draft.appended.length)
+        ? linkTags.catalogChange(session.catalog.before, session.tags) : null;
+      const tagChecks = tagChange ? [tagChange] : [];
       validateLinkEditorChanges([
         ...drafts.map(({listKey, before}) => ({key:getLinkStorageKey(listKey), before})),
-        ...(membership?.checks || [])
+        ...(membership?.checks || []), ...tagChecks
       ]);
       session.saving = true;
       sidebar.inert = area.inert = applyButton.disabled = cancelButton.disabled = true;
@@ -475,7 +488,8 @@ const linkBatchEditor = (() => {
           changes.push({key:getLinkStorageKey(listKey), before, after:JSON.stringify(saved)});
         }
         changes.push(...(membership?.changes || []));
-        validateLinkEditorChanges([...changes, ...(membership?.checks || [])]);
+        if(tagChange && tagChange.before !== tagChange.after) changes.push(tagChange);
+        validateLinkEditorChanges([...changes, ...(membership?.checks || []), ...tagChecks]);
         if(backup) downloadTextFile(backup.fileName, backup.content, "application/json");
         saveLinkEditorChanges(changes);
         if(backup){
@@ -486,6 +500,13 @@ const linkBatchEditor = (() => {
           }
         }
       });
+      if(recent.size){
+        try {
+          linkTags.remember(recent);
+        } catch(error) {
+          console.warn("最近使ったタグを記録できませんでした。", error);
+        }
+      }
       for(const [anchor, position] of appendedPositions) positions.set(anchor, position);
       finish(changed.size ? "変更を反映しました。" : "編集を終了しました。", scroll, positions, membership);
     } catch(error) {
@@ -560,7 +581,14 @@ const linkBatchEditor = (() => {
     updateCollectionChoices(key);
   }
 
-  function handleAction(event){
+  function updateTagControls(record, tags){
+    record.tags = tags;
+    const controls = record.card.querySelector(".link_batch_tags");
+    controls.innerHTML = renderTags(tags);
+    controls.querySelector('[data-edit-action="choose-tags"]').focus({preventScroll:true});
+  }
+
+  async function handleAction(event){
     const button = event.target.closest("button[data-edit-action]");
     if(!button || !session || session.saving) return;
     const action = button.dataset.editAction;
@@ -594,6 +622,13 @@ const linkBatchEditor = (() => {
       card.querySelector("[data-edit-action='add-account']").focus();
     }else if(action === "show-password"){
       togglePassword(button);
+    }else if(action === "choose-tags"){
+      const current = session;
+      const tags = await linkTags.choose(current.tags, record.tags);
+      if(session === current && tags) updateTagControls(record, tags);
+    }else if(action === "remove-tag"){
+      const index = Number(button.dataset.tagIndex);
+      updateTagControls(record, record.tags.filter((_, tagIndex) => tagIndex !== index));
     }
   }
 
