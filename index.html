@@ -1748,6 +1748,26 @@ div.areaA form {
 .link_batch_collection.pending_delete label {
     opacity: .55;
 }
+.link_collection_drag {
+    display: inline-block;
+    margin-right: 4px;
+    padding: 0 4px;
+    font-size: 1.15rem;
+    cursor: grab;
+    user-select: none;
+}
+.link_collection_drag[draggable="false"] {
+    visibility: hidden;
+}
+.link_batch_collection.dragging {
+    opacity: .6;
+}
+.link_batch_collection[data-collection-drop="before"] {
+    box-shadow: 0 -3px #1768bb;
+}
+.link_batch_collection[data-collection-drop="after"] {
+    box-shadow: 0 3px #1768bb;
+}
 .areaB_settings_button:disabled {
     color: #777;
 }
@@ -2077,6 +2097,7 @@ function pageReload(){ // ページ再読み込み
 }
 
 function reorderAreaB(){
+  if(linkBatchEditor.active()) return;
   const form = document.forms.areaB;
   if(!form) return;
   for(const group of form.querySelectorAll(".areaB_group_links")){
@@ -2116,11 +2137,12 @@ function showAreaB()
     let wStr = "<form name='areaB' onsubmit='return false'>";
     if(editing) wStr += linkBatchEditor.renderCollectionToolbar();
     for(const [name, {title, rows}] of Object.entries(groups)){
-        if(rows.length === 0) continue;
+        if(rows.length === 0 && !(editing && name === "selected")) continue;
         const id = "areaB_startup_" + name;
         const open = document.getElementById(id)?.open ?? (name === "selected");
         wStr += "<details id='" + id + "' class='areaB_link_group'" + (open ? " open" : "") + ">";
-        wStr += "<summary>" + title + "</summary><div class='areaB_group_links'>" + rows.join("") + "</div></details>";
+        const orderGroup = editing ? " data-order-group='" + name + "'" : "";
+        wStr += "<summary>" + title + "</summary><div class='areaB_group_links'" + orderGroup + ">" + rows.join("") + "</div></details>";
     }
     wStr += "</form>";
     if(editing) wStr += "<div inert>";

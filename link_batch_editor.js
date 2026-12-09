@@ -6,6 +6,8 @@ const linkBatchEditor = (() => {
   let applyButton;
   let cancelButton;
   let status;
+  let draggedCollection;
+  let dropCollection;
   const html = value => escapeHtml(value ?? "");
   const field = (name, label, value) =>
     '<label>' + label + '<input type="text" data-field="' + name + '" value="' + html(value) + '"></label>';
@@ -81,11 +83,13 @@ const linkBatchEditor = (() => {
     const catalog = linkTags.catalogSnapshot();
     const tags = linkTags.buildIndex(load_arr, catalog.tags);
     const iconChoices = linkIcons.availableIcons(load_arr);
-    session = {collections, tagFilters, visibility, catalog, tags, iconChoices, cards:[], mounted:false, saving:false};
+    const originalOrder = orderAreaBLinks(load_arr, data => data.info.ID).map(data => data.info.ID);
+    session = {collections, tagFilters, visibility, catalog, tags, iconChoices, originalOrder, cards:[], mounted:false, saving:false};
     setEditing(true);
     status.textContent = "";
     if(document.getElementById("iFrameArea")) showAreaC(1, tagFilters);
     refreshSidebar();
+    session.originalGroups = readSidebarGroups();
     showAreaD();
     applyButton.focus({preventScroll:true});
     restoreScroll(scroll);
@@ -93,10 +97,11 @@ const linkBatchEditor = (() => {
 
   function finish(message, scroll, positions, membership){
     const {tagFilters} = session;
+    endCollectionDrag();
     session = null;
     setEditing(false);
     refreshLoadArrFromStorage();
-    if(membership){
+    if(membership?.changesVisibility){
       loadVisibleLinkIds();
       b1key = [...new Set([...b1key, ...membership.added])].filter(id => visibleLinkIds.includes(id));
       isAreaBFilterActive = true;
@@ -131,12 +136,12 @@ const linkBatchEditor = (() => {
   }
 
   function renderCollectionToolbar(){
-    return '<div class="link_batch_add"><button type="button" data-collection-action="add">＋ リンク集を新規作成</button></div>'
-      + '<div data-new-collections></div>';
+    return '<div class="link_batch_add"><button type="button" data-collection-action="add">＋ リンク集を新規作成</button></div>';
   }
 
   function renderCollection(listKey, info, checkbox = ""){
     return '<div class="div_f1 link_batch_collection" data-edit-collection="' + listKey + '">'
+      + '<span class="link_collection_drag" data-collection-drag draggable="true" title="ドラッグして並べ替え">⠿</span>'
       + checkbox
       + '<button type="button" data-collection-action="delete">リンク集を削除</button>'
       + '<span data-collection-delete-status hidden> 削除予定</span>'
@@ -294,7 +299,7 @@ const linkBatchEditor = (() => {
   }
 
   function hasChanges(){
-    return [...session.collections.values()].some(collection => collection.before === null
+    return !!planSidebarOrder() || [...session.collections.values()].some(collection => collection.before === null
       ? !collection.deleted : collection.deleted || collectionChanged(collection))
       || session.cards.some(record => record.deleted ? !!record.source
       : !matchesOriginal(record, getCardFields(record)) || readAccountEdits(record) !== null);
@@ -389,18 +394,51 @@ const linkBatchEditor = (() => {
       if(change.remove) removed.add(data.info.ID);
       else if(before === null) added.push(data.info.ID);
     }
-    if(!added.length && !removed.size) return null;
+    const nextOrder = planSidebarOrder(removed);
+    const changesVisibility = added.length > 0 || removed.size > 0;
+    if(!changesVisibility && !nextOrder) return null;
     const changes = [];
     for(const [key, {ids, before}] of session.visibility){
-      const next = ids.filter(id => !removed.has(id));
-      if(key !== AREA_B_ORDER_STORAGE_KEY) next.push(...added);
-      const after = JSON.stringify([...new Set(next)]);
-      if(key !== AREA_B_ORDER_STORAGE_KEY || next.length !== ids.length){
-        changes.push({key, before, after});
+      if(key === AREA_B_ORDER_STORAGE_KEY){
+        const next = nextOrder ?? ids.filter(id => !removed.has(id));
+        if(nextOrder || next.length !== ids.length){
+          changes.push({key, before, after:JSON.stringify(next)});
+        }
+      }else if(changesVisibility){
+        const next = [...new Set([...ids.filter(id => !removed.has(id)), ...added])];
+        changes.push({key, before, after:JSON.stringify(next)});
       }
     }
     const checks = [...session.visibility].map(([key, {before}]) => ({key, before}));
-    return {added, changes, checks};
+    return {added, changes, checks, changesVisibility};
+  }
+
+  function readSidebarGroups(){
+    return [...sidebar.querySelectorAll("[data-order-group]")].map(group =>
+      [...group.children].map(row => session.collections.get(row.dataset.editCollection))
+        .filter(collection => !collection.deleted).map(({data}) => data.info.ID));
+  }
+
+  function planSidebarOrder(removed = new Set()){
+    const groups = readSidebarGroups();
+    const changed = groups.filter((group, index) => {
+      const original = session.originalGroups[index].filter(id => !removed.has(id));
+      return group.length !== original.length || group.some((id, position) => id !== original[position]);
+    });
+    if(!changed.length) return null;
+
+    // Keep each group in its existing slots among collections outside that group.
+    const queues = new Map();
+    for(const group of changed){
+      const queue = [...group];
+      for(const id of group) queues.set(id, queue);
+    }
+    const order = session.originalOrder.filter(id => !removed.has(id)).map(id => {
+      const queue = queues.get(id);
+      return queue ? queue.shift() : id;
+    });
+    for(const queue of new Set(queues.values())) order.push(...queue);
+    return order;
   }
 
   function chooseDeletionBackup(collections){
@@ -509,7 +547,7 @@ const linkBatchEditor = (() => {
         }
       }
       for(const [anchor, position] of appendedPositions) positions.set(anchor, position);
-      finish(changed.size ? "変更を反映しました。" : "編集を終了しました。", scroll, positions, membership);
+      finish(changed.size || membership ? "変更を反映しました。" : "編集を終了しました。", scroll, positions, membership);
     } catch(error) {
       status.textContent = error.message;
       restoreScroll(scroll);
@@ -564,9 +602,10 @@ const linkBatchEditor = (() => {
       if(!listKey) return;
       const info = {ID:Number(listKey.slice(4)), Title:"", NOTE:""};
       session.collections.set(listKey, {data:{info, list:[]}, before:null});
-      const container = sidebar.querySelector("[data-new-collections]");
-      container.insertAdjacentHTML("afterbegin", renderCollection(listKey, info));
-      bindCollectionFields(container.firstElementChild).fields.Title.focus();
+      const container = sidebar.querySelector('[data-order-group="selected"]');
+      container.closest("details").open = true;
+      container.insertAdjacentHTML("beforeend", renderCollection(listKey, info));
+      bindCollectionFields(container.lastElementChild).fields.Title.focus();
       updateCollectionChoices(listKey);
       button.disabled = !availableCollectionKey();
       return;
@@ -576,10 +615,61 @@ const linkBatchEditor = (() => {
     const collection = session.collections.get(key);
     collection.deleted = !collection.deleted;
     collection.fields.Title.disabled = collection.fields.NOTE.disabled = collection.deleted;
+    row.querySelector("[data-collection-drag]").draggable = !collection.deleted;
     row.classList.toggle("pending_delete", collection.deleted);
     row.querySelector("[data-collection-delete-status]").hidden = !collection.deleted;
     button.textContent = collection.deleted ? "元に戻す" : "リンク集を削除";
     updateCollectionChoices(key);
+  }
+
+  function clearCollectionDrop(){
+    if(dropCollection) delete dropCollection.dataset.collectionDrop;
+    dropCollection = null;
+  }
+
+  function endCollectionDrag(){
+    clearCollectionDrop();
+    draggedCollection?.classList.remove("dragging");
+    draggedCollection = null;
+  }
+
+  function startCollectionDrag(event){
+    const handle = event.target.closest("[data-collection-drag]");
+    if(!handle || !session || session.saving || !handle.draggable) return;
+    draggedCollection = handle.closest("[data-edit-collection]");
+    draggedCollection.classList.add("dragging");
+    event.dataTransfer.effectAllowed = "move";
+    event.dataTransfer.setData("application/x-linklists-collection", draggedCollection.dataset.editCollection);
+  }
+
+  function findCollectionDrop(event){
+    const target = event.target.closest("[data-edit-collection]");
+    if(!draggedCollection || !target || target === draggedCollection
+      || target.parentElement !== draggedCollection.parentElement || target.classList.contains("pending_delete")) return null;
+    return target;
+  }
+
+  function markCollectionDrop(event){
+    clearCollectionDrop();
+    const target = findCollectionDrop(event);
+    if(!target) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = "move";
+    const bounds = target.getBoundingClientRect();
+    target.dataset.collectionDrop = event.clientY < bounds.top + bounds.height / 2 ? "before" : "after";
+    dropCollection = target;
+  }
+
+  function moveCollection(event){
+    if(!draggedCollection) return;
+    event.preventDefault();
+    const target = findCollectionDrop(event);
+    if(target){
+      const bounds = target.getBoundingClientRect();
+      if(event.clientY < bounds.top + bounds.height / 2) target.before(draggedCollection);
+      else target.after(draggedCollection);
+    }
+    endCollectionDrag();
   }
 
   function updateTagControls(record, tags){
@@ -649,6 +739,13 @@ const linkBatchEditor = (() => {
       updateCollectionChoices(row.dataset.editCollection);
     });
     sidebar.addEventListener("click", handleCollectionAction);
+    sidebar.addEventListener("dragstart", startCollectionDrag);
+    sidebar.addEventListener("dragover", markCollectionDrop);
+    sidebar.addEventListener("dragleave", event => {
+      if(!sidebar.contains(event.relatedTarget)) clearCollectionDrop();
+    });
+    sidebar.addEventListener("drop", moveCollection);
+    sidebar.addEventListener("dragend", endCollectionDrag);
     area.addEventListener("click", handleAction);
     area.addEventListener("change", event => {
       if(event.target.dataset.field === "collection") updateCollectionHint(event.target);
