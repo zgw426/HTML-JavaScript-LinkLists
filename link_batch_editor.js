@@ -1,0 +1,634 @@
+const linkBatchEditor = (() => {
+  let session = null;
+  let area;
+  let sidebar;
+  let editButton;
+  let applyButton;
+  let cancelButton;
+  let status;
+  const html = value => escapeHtml(value ?? "");
+  const field = (name, label, value) =>
+    '<label>' + label + '<input type="text" data-field="' + name + '" value="' + html(value) + '"></label>';
+  const cardAnchor = ({listKey, index}) => listKey + ":" + index;
+
+  function captureScroll(){
+    const scrollTop = area.scrollTop;
+    if(!scrollTop) return {scrollTop, anchors:[]};
+    const top = area.getBoundingClientRect().top + area.clientTop;
+    const cards = [...area.querySelectorAll("[data-link-anchor]")];
+    const index = cards.findIndex(card => card.getBoundingClientRect().bottom > top);
+    if(index < 0) return {scrollTop, anchors:[]};
+    const card = cards[index];
+    const offset = card.getBoundingClientRect().top - top;
+    const anchors = [...cards.slice(index), ...cards.slice(0, index).reverse()]
+      .map(card => card.dataset.linkAnchor);
+    const parts = offset < 0 ? [...card.querySelectorAll("[data-scroll-part]")].map(part => {
+      const rect = part.getBoundingClientRect();
+      return {
+        name:part.dataset.scrollPart, offset:rect.top - top,
+        distance:Math.max(rect.top - top, top - rect.bottom, 0)
+      };
+    }).sort((first, second) => first.distance - second.distance) : [];
+    return {scrollTop, anchors, offset, parts};
+  }
+
+  function restoreScroll({scrollTop, anchors, offset, parts}, positions){
+    const cards = new Map([...area.querySelectorAll("[data-link-anchor]")].map(card => [card.dataset.linkAnchor, card]));
+    for(const anchor of anchors){
+      const key = positions?.has(anchor) ? positions.get(anchor) : anchor;
+      const card = cards.get(key);
+      if(!card) continue;
+      const top = area.getBoundingClientRect().top + area.clientTop;
+      if(anchor === anchors[0]){
+        for(const part of parts){
+          const element = card.querySelector('[data-scroll-part="' + part.name + '"]');
+          if(!element) continue;
+          const rect = element.getBoundingClientRect();
+          area.scrollTop += rect.top - top - Math.max(part.offset, 1 - rect.height);
+          return;
+        }
+      }
+      const rect = card.getBoundingClientRect();
+      const visibleOffset = anchor === anchors[0] ? Math.max(offset, 1 - rect.height) : Math.max(offset, 0);
+      area.scrollTop += rect.top - top - visibleOffset;
+      return;
+    }
+    area.scrollTop = scrollTop;
+  }
+
+  function setEditing(editing){
+    editButton.hidden = editing;
+    applyButton.hidden = cancelButton.hidden = !editing;
+    document.getElementById("areaC").inert = editing;
+    document.querySelector(".areaA_main_controls").inert = editing;
+  }
+
+  function begin(){
+    if(session) return;
+    const tagFilters = [...document.querySelectorAll("#areaC input[name='areaC1']:checked")].map(input => input.value);
+    const scroll = captureScroll();
+    refreshLoadArrFromStorage();
+    set_List();
+    const collections = new Map(load_arr.map(data => {
+      const {listKey, before} = linkCollectionSources.get(data);
+      return [listKey, {data, before}];
+    }));
+    const visibility = new Map([
+      [LINK_VISIBILITY_STORAGE_KEY, [...visibleLinkIds]],
+      [AREA_B_VISIBILITY_STORAGE_KEY, [...getStartupSelectedLinkIds()]],
+      [AREA_B_ORDER_STORAGE_KEY, readAreaBOrder()]
+    ].map(([key, ids]) => [key, {ids, before:storage.getItem(key)}]));
+    session = {collections, tagFilters, visibility, cards:[], mounted:false, saving:false};
+    setEditing(true);
+    status.textContent = "";
+    if(document.getElementById("iFrameArea")) showAreaC(1, tagFilters);
+    refreshSidebar();
+    showAreaD();
+    applyButton.focus({preventScroll:true});
+    restoreScroll(scroll);
+  }
+
+  function finish(message, scroll, positions, membership){
+    const {tagFilters} = session;
+    session = null;
+    setEditing(false);
+    refreshLoadArrFromStorage();
+    if(membership){
+      loadVisibleLinkIds();
+      b1key = [...new Set([...b1key, ...membership.added])].filter(id => visibleLinkIds.includes(id));
+      isAreaBFilterActive = true;
+    }
+    set_List();
+    refreshSidebar();
+    showAreaC(1, tagFilters);
+    showAreaD();
+    status.textContent = message;
+    editButton.focus({preventScroll:true});
+    restoreScroll(scroll, positions);
+  }
+
+  function refreshSidebar(){
+    const scrollTop = sidebar.scrollTop;
+    showAreaB();
+    sidebar.scrollTop = scrollTop;
+    if(!session) return;
+    for(const row of sidebar.querySelectorAll("[data-edit-collection]")){
+      bindCollectionFields(row);
+    }
+    sidebar.querySelector('[data-collection-action="add"]').disabled = !availableCollectionKey();
+  }
+
+  function bindCollectionFields(row){
+    const collection = session.collections.get(row.dataset.editCollection);
+    collection.fields = {
+      Title:row.querySelector('[data-collection-field="Title"]'),
+      NOTE:row.querySelector('[data-collection-field="NOTE"]')
+    };
+    return collection;
+  }
+
+  function renderCollectionToolbar(){
+    return '<div class="link_batch_add"><button type="button" data-collection-action="add">＋ リンク集を新規作成</button></div>'
+      + '<div data-new-collections></div>';
+  }
+
+  function renderCollection(listKey, info, checkbox = ""){
+    return '<div class="div_f1 link_batch_collection" data-edit-collection="' + listKey + '">'
+      + checkbox
+      + '<button type="button" data-collection-action="delete">リンク集を削除</button>'
+      + '<span data-collection-delete-status hidden> 削除予定</span>'
+      + '<label>タイトル<input type="text" data-collection-field="Title" value="' + html(info.Title) + '"></label>'
+      + '<label>サブタイトル<input type="text" data-collection-field="NOTE" value="' + html(info.NOTE) + '"></label></div>';
+  }
+
+  function collectionValues({data:{info}, fields}){
+    return fields ? {Title:fields.Title.value, NOTE:fields.NOTE.value} : info;
+  }
+
+  function collectionLabel(collection){
+    const {Title, NOTE} = collectionValues(collection);
+    return (Title || "（Title未設定）") + (NOTE ? " — " + NOTE : "") + (collection.deleted ? "（削除予定）" : "");
+  }
+
+  function collectionChanged(collection){
+    const {Title, NOTE} = collectionValues(collection);
+    return !!collection.fields && (Title !== String(collection.data.info.Title ?? "")
+      || NOTE !== String(collection.data.info.NOTE ?? ""));
+  }
+
+  function availableCollectionKey(){
+    return linkListKeys.find(key => !session.collections.has(key) && storage.getItem(getLinkStorageKey(key)) === null);
+  }
+
+  function renderToolbar(){
+    return '<div class="link_batch_add"><button type="button" data-edit-action="add">＋ リンクを追加</button></div>';
+  }
+
+  function formatTags(tags){
+    return (tags || []).map(({key, kana}) => '"' + key + '": "' + (kana || "") + '"').join("\n");
+  }
+
+  function noteValue(item){
+    return (item.note || "").replace(/\r\n?/g, "\n");
+  }
+
+  function renderCard(item, source = null){
+    const index = session.cards.length;
+    const anchor = source ? cardAnchor(source) : "new:" + index;
+    session.cards.push({item, source, anchor, deleted:false, accountRows:null, opening:false});
+    const available = [...session.collections].filter(([, collection]) => !collection.deleted);
+    const selectedKey = source?.listKey || (b1key.length === 1
+      ? available.find(([, {data}]) => data.info.ID === b1key[0])?.[0]
+      : null) || (available.length === 1 ? available[0][0] : "");
+    const options = [...session.collections].map(([key, collection]) =>
+      '<option value="' + key + '"' + (key === selectedKey ? ' selected' : collection.deleted ? ' disabled' : '') + '>'
+      + html(collectionLabel(collection)) + '</option>').join("");
+    const currentIcon = item.icon || "";
+    const iconOptions = [...new Set(["", currentIcon, ...setAvailableIcons([])])].map(icon =>
+      '<option value="' + html(icon) + '"' + (icon === currentIcon ? ' selected' : '') + '>'
+      + html(icon || "なし") + '</option>').join("");
+    const iconSrc = /^[\w.-]+$/.test(currentIcon) ? ' src="icon/' + currentIcon + '"' : " hidden";
+    const note = noteValue(item);
+    const noteRows = note.split("\n").length + 1;
+    return '<article class="div_f1 link_batch_card" data-edit-card="' + index + '" data-link-anchor="' + anchor + '">'
+      + '<div class="link_batch_card_actions"><span data-delete-status hidden>削除予定</span>'
+      + '<button type="button" data-edit-action="delete">削除</button></div>'
+      + '<fieldset class="link_batch_fields">'
+      + '<div class="link_batch_heading" data-scroll-part="title"><img data-edit-icon alt=""' + iconSrc + '>'
+      + field("Name", "リンク名", item.Name) + field("kana", "よみ", item.kana)
+      + '<label>アイコン<select data-field="icon">' + iconOptions + '</select></label></div>'
+      + '<div class="div_url" data-scroll-part="url">' + field("URL", "URL", item.URL) + '</div>'
+      + '<div data-scroll-part="accounts"><button type="button" data-edit-action="open-accounts">アカウントを編集</button>'
+      + '<div data-edit-accounts></div></div>'
+      + '<label>メモ<textarea rows="' + noteRows + '" data-field="note" data-scroll-part="note">\n' + html(note) + '</textarea></label>'
+      + '<label>所属するリンク集<select data-field="collection"><option value="">選択してください</option>' + options + '</select></label>'
+      + '<p data-link-collection-removed' + (session.collections.get(selectedKey)?.deleted ? '' : ' hidden')
+      + '>このリンク集は削除予定です。リンクを残すには所属先を変更してください。</p>'
+      + '<label>タグ（例 ' + html('"名前": "よみ"') + '）<textarea rows="2" data-field="category" data-scroll-part="tags">' + html(formatTags(item.category)) + '</textarea></label>'
+      + '</fieldset><p class="link_batch_error" role="status"></p></article>';
+  }
+
+  function addAccount(record, account = {}){
+    const row = document.createElement("fieldset");
+    row.className = "link_batch_account";
+    row.innerHTML = '<label>Account ID<input type="text" data-account="accountId" autocomplete="off"></label>'
+      + '<label>Password<input type="password" data-account="password" autocomplete="off"></label>'
+      + '<button type="button" data-edit-action="show-password" aria-label="パスワードを表示" aria-pressed="false">' + renderPasswordEye() + '</button>'
+      + '<label>アカウントの説明<input type="text" data-account="description"></label>'
+      + '<button type="button" data-edit-action="delete-account">アカウントを削除</button>';
+    for(const input of row.querySelectorAll("[data-account]")){
+      input.value = account[input.dataset.account] || "";
+    }
+    record.accountRows.set(row, account);
+    record.card.querySelector("[data-edit-accounts]").append(row);
+    return row;
+  }
+
+  function togglePassword(button){
+    const visible = button.getAttribute("aria-pressed") === "false";
+    button.closest(".link_batch_account").querySelector('[data-account="password"]').type = visible ? "text" : "password";
+    button.setAttribute("aria-pressed", String(visible));
+    button.setAttribute("aria-label", visible ? "パスワードを隠す" : "パスワードを表示");
+    button.innerHTML = renderPasswordEye(visible);
+  }
+
+  async function openAccounts(record, button){
+    const current = session;
+    record.opening = true;
+    button.disabled = true;
+    applyButton.disabled = true;
+    const errorMessage = record.card.querySelector(".link_batch_error");
+    errorMessage.textContent = "";
+    try {
+      const accounts = record.item.encryptedAccounts
+        ? await accountVault.run(() => accountVault.open(record.item.encryptedAccounts, storedAccountEnvelopes()))
+        : accountVault.plaintext(record.item);
+      if(session !== current) return;
+      record.accountRows = new Map();
+      record.originalAccounts = accounts;
+      for(const account of accounts) addAccount(record, account);
+      if(!accounts.length) addAccount(record);
+      button.dataset.editAction = "add-account";
+      button.textContent = "アカウントを追加";
+      record.card.querySelector("[data-account]").focus();
+    } catch(error) {
+      if(session === current) errorMessage.textContent = error.message;
+    } finally {
+      record.opening = false;
+      button.disabled = false;
+      if(session === current) applyButton.disabled = current.cards.some(card => card.opening);
+    }
+  }
+
+  function readAccountEdits(record){
+    if(!record.accountRows) return null;
+    const accounts = [...record.accountRows].map(([row, original]) => {
+      const account = {...original};
+      for(const input of row.querySelectorAll("[data-account]")){
+        const key = input.dataset.account;
+        if(input.value || Object.hasOwn(account, key)) account[key] = input.value;
+      }
+      return account;
+    }).filter(account => account.accountId || account.password);
+    return JSON.stringify(accounts) === JSON.stringify(record.originalAccounts) ? null : accounts;
+  }
+
+  function getCardFields(record){
+    return Object.fromEntries([...record.card.querySelectorAll("[data-field]")].map(input => [input.dataset.field, input]));
+  }
+
+  function matchesOriginal(record, fields){
+    return record.source && fields.collection.value === record.source.listKey
+      && fields.category.value === formatTags(record.item.category)
+      && fields.note.value === noteValue(record.item)
+      && ["Name", "kana", "URL", "icon"].every(key => fields[key].value === (record.item[key] || ""));
+  }
+
+  function hasChanges(){
+    return [...session.collections.values()].some(collection => collection.before === null
+      ? !collection.deleted : collection.deleted || collectionChanged(collection))
+      || session.cards.some(record => record.deleted ? !!record.source
+      : !matchesOriginal(record, getCardFields(record)) || readAccountEdits(record) !== null);
+  }
+
+  function readCard(record){
+    const fields = getCardFields(record);
+    const values = Object.fromEntries(Object.entries(fields).map(([key, input]) => [key, input.value]));
+    const unchangedTags = values.category === formatTags(record.item.category);
+    const accountEdits = readAccountEdits(record);
+    if(matchesOriginal(record, fields) && accountEdits === null) return null;
+
+    const category = unchangedTags ? record.item.category || [] : parseCategoryInput(values.category);
+    const error = !values.Name.trim() ? ["Name", "リンク名を入力してください。"]
+      : !session.collections.has(values.collection) ? ["collection", "所属するリンク集を選んでください。"]
+      : session.collections.get(values.collection).deleted ? ["collection", "削除予定のリンク集以外を選んでください。"]
+      : !unchangedTags && category.length !== values.category.split("\n").filter(line => line.trim()).length
+        ? ["category", "タグは1行ずつ、例と同じ形式で入力してください。"] : null;
+    if(error){
+      record.card.querySelector(".link_batch_error").textContent = error[1];
+      fields[error[0]].focus({preventScroll:true});
+      throw new Error(error[1]);
+    }
+    const item = {...record.item, category};
+    for(const key of ["Name", "kana", "URL"]){
+      if(values[key] !== (record.item[key] || "") || !record.source) item[key] = values[key].trim();
+    }
+    if(values.note !== noteValue(record.item) || !record.source) item.note = values.note;
+    if(values.icon) item.icon = values.icon;
+    else delete item.icon;
+    if(accountEdits !== null){
+      delete item.encryptedAccounts;
+      delete item.accountId;
+      delete item.password;
+      delete item.accounts;
+      if(accountEdits.length) item.accounts = accountEdits;
+    }
+    return {item, listKey:values.collection};
+  }
+
+  function planChanges(){
+    const changed = new Map();
+    function changeFor(listKey){
+      if(!changed.has(listKey)){
+        changed.set(listKey, {replacements:new Map(), appended:[]});
+      }
+      return changed.get(listKey);
+    }
+
+    for(const [listKey, collection] of session.collections){
+      if(collection.deleted){
+        if(collection.before !== null) changeFor(listKey).remove = true;
+        continue;
+      }
+      if(collection.before !== null && !collectionChanged(collection)) continue;
+      const {Title, NOTE} = collectionValues(collection);
+      if(!Title.trim()){
+        collection.fields.Title.focus();
+        throw new Error("リンク集のタイトルを入力してください。");
+      }
+      changeFor(listKey).info = {...collection.data.info, Title:Title.trim(), NOTE};
+    }
+
+    for(const record of session.cards){
+      record.card.querySelector(".link_batch_error").textContent = "";
+      const {source} = record;
+      const deletingSource = source && session.collections.get(source.listKey).deleted;
+      if(record.deleted){
+        if(source && !deletingSource) changeFor(source.listKey).replacements.set(source.index, null);
+        continue;
+      }
+      if(deletingSource && getCardFields(record).collection.value === source.listKey) continue;
+      const edit = readCard(record);
+      if(!edit) continue;
+      if(source && !deletingSource){
+        changeFor(source.listKey).replacements.set(source.index, edit.listKey === source.listKey ? edit.item : null);
+      }
+      if(!source || edit.listKey !== source.listKey){
+        changeFor(edit.listKey).appended.push({item:edit.item, anchor:record.anchor});
+      }
+    }
+    return changed;
+  }
+
+  function planMembership(changed){
+    const added = [];
+    const removed = new Set();
+    for(const [listKey, change] of changed){
+      const {data, before} = session.collections.get(listKey);
+      if(change.remove) removed.add(data.info.ID);
+      else if(before === null) added.push(data.info.ID);
+    }
+    if(!added.length && !removed.size) return null;
+    const changes = [];
+    for(const [key, {ids, before}] of session.visibility){
+      const next = ids.filter(id => !removed.has(id));
+      if(key !== AREA_B_ORDER_STORAGE_KEY) next.push(...added);
+      const after = JSON.stringify([...new Set(next)]);
+      if(key !== AREA_B_ORDER_STORAGE_KEY || next.length !== ids.length){
+        changes.push({key, before, after});
+      }
+    }
+    const checks = [...session.visibility].map(([key, {before}]) => ({key, before}));
+    return {added, changes, checks};
+  }
+
+  function chooseDeletionBackup(collections){
+    const names = collections.map(({data}) => "「" + (data.info.Title || "タイトル未設定") + "」").join("、");
+    return requestAccountExportMode({
+      title:"バックアップしますか？",
+      description:names + " を削除します。削除前に登録済みの内容をJSONで保存できます。"
+        + (collections.length > 1 ? " 対象を1つのバックアップファイルにまとめます。" : ""),
+      allowSkip:true
+    });
+  }
+
+  async function prepareDeletionBackup(collections, mode){
+    if(collections.length === 1){
+      const {data} = collections[0];
+      const exported = await prepareAccountExport(data, mode);
+      return {fileName:makeJsonFileName(data), content:serializeLinkExport(exported, mode, 2)};
+    }
+    const entries = {};
+    const ids = new Set(collections.map(({data}) => data.info.ID));
+    for(const {listKey, data} of collections){
+      const exported = await prepareAccountExport(data, mode);
+      entries[getLinkStorageKey(listKey)] = serializeLinkExport(exported, mode);
+    }
+    for(const key of [LINK_VISIBILITY_STORAGE_KEY, AREA_B_VISIBILITY_STORAGE_KEY]){
+      entries[key] = JSON.stringify(session.visibility.get(key).ids.filter(id => ids.has(id)));
+    }
+    return makeStorageBackupDownload(entries, false);
+  }
+
+  async function apply(){
+    if(!session || session.saving || session.cards.some(card => card.opening)) return;
+    const scroll = captureScroll();
+    try {
+      const changed = planChanges();
+      const positions = new Map();
+      const appendedPositions = new Map();
+      const membership = planMembership(changed);
+      const drafts = [...changed].map(([listKey, change]) => ({listKey, ...session.collections.get(listKey), ...change}));
+      const deletions = drafts.filter(draft => draft.remove);
+      validateLinkEditorChanges([
+        ...drafts.map(({listKey, before}) => ({key:getLinkStorageKey(listKey), before})),
+        ...(membership?.checks || [])
+      ]);
+      session.saving = true;
+      sidebar.inert = area.inert = applyButton.disabled = cancelButton.disabled = true;
+      const backupMode = deletions.length ? await chooseDeletionBackup(deletions) : "skip";
+      if(!backupMode){
+        status.textContent = "反映を中止しました。";
+        return;
+      }
+      status.textContent = "保存しています。";
+      await accountVault.run(async () => {
+        const changes = [];
+        const backup = backupMode === "skip" ? null : await prepareDeletionBackup(deletions, backupMode);
+        for(const {listKey, data, before} of deletions){
+          changes.push({key:getLinkStorageKey(listKey), before, after:null});
+          for(const index of data.list.keys()) positions.set(cardAnchor({listKey, index}), null);
+        }
+        for(const {listKey, data, before, replacements, appended, info, remove} of drafts){
+          if(remove) continue;
+          if(!replacements.size && !appended.length){
+            changes.push({key:getLinkStorageKey(listKey), before, after:JSON.stringify({...data, info})});
+            continue;
+          }
+          const next = [];
+          for(const [index, original] of data.list.entries()){
+            const item = replacements.has(index) ? replacements.get(index) : original;
+            const anchor = cardAnchor({listKey, index});
+            positions.set(anchor, item === null ? null : cardAnchor({listKey, index:next.length}));
+            if(item !== null) next.push(item);
+          }
+          for(const {item, anchor} of appended){
+            appendedPositions.set(anchor, cardAnchor({listKey, index:next.length}));
+            next.push(item);
+          }
+          const preferred = data.list.find(item => item.encryptedAccounts)?.encryptedAccounts;
+          const needsEncryption = next.some(item => accountVault.plaintext(item).length);
+          const updated = {...data, info:info || data.info, list:next};
+          const saved = needsEncryption
+            ? await accountVault.sealLinks(updated, preferred || storedAccountEnvelopes()[0])
+            : updated;
+          changes.push({key:getLinkStorageKey(listKey), before, after:JSON.stringify(saved)});
+        }
+        changes.push(...(membership?.changes || []));
+        validateLinkEditorChanges([...changes, ...(membership?.checks || [])]);
+        if(backup) downloadTextFile(backup.fileName, backup.content, "application/json");
+        saveLinkEditorChanges(changes);
+        if(backup){
+          try {
+            recordOperationLog("JSON出力", backup.fileName);
+          } catch(error) {
+            console.warn("バックアップ出力を操作ログに記録できませんでした。", error);
+          }
+        }
+      });
+      for(const [anchor, position] of appendedPositions) positions.set(anchor, position);
+      finish(changed.size ? "変更を反映しました。" : "編集を終了しました。", scroll, positions, membership);
+    } catch(error) {
+      status.textContent = error.message;
+      restoreScroll(scroll);
+    } finally {
+      if(session) session.saving = false;
+      sidebar.inert = area.inert = applyButton.disabled = cancelButton.disabled = false;
+    }
+  }
+
+  function cancel(){
+    if(!session || session.saving) return;
+    const scroll = captureScroll();
+    if(hasChanges() && !confirm("未反映の編集内容を破棄して、通常の一覧に戻りますか？")) return;
+    finish("編集を取り消しました。", scroll);
+  }
+
+  function mount(){
+    for(const card of area.querySelectorAll("[data-edit-card]")){
+      session.cards[Number(card.dataset.editCard)].card = card;
+    }
+    session.mounted = true;
+  }
+
+  function updateCollectionChoice(select, key){
+    const collection = session.collections.get(key);
+    const option = [...select.options].find(candidate => candidate.value === key);
+    if(option){
+      option.textContent = collectionLabel(collection);
+      option.disabled = !!collection.deleted && select.value !== key;
+    }else{
+      select.add(new Option(collectionLabel(collection), key));
+    }
+  }
+
+  function updateCollectionHint(select){
+    const hint = select.closest("[data-edit-card]").querySelector("[data-link-collection-removed]");
+    hint.hidden = !session.collections.get(select.value)?.deleted;
+  }
+
+  function updateCollectionChoices(key){
+    for(const select of area.querySelectorAll('select[data-field="collection"]')){
+      updateCollectionChoice(select, key);
+      updateCollectionHint(select);
+    }
+  }
+
+  function handleCollectionAction(event){
+    const button = event.target.closest("button[data-collection-action]");
+    if(!button || !session || session.saving) return;
+    if(button.dataset.collectionAction === "add"){
+      const listKey = availableCollectionKey();
+      if(!listKey) return;
+      const info = {ID:Number(listKey.slice(4)), Title:"", NOTE:""};
+      session.collections.set(listKey, {data:{info, list:[]}, before:null});
+      const container = sidebar.querySelector("[data-new-collections]");
+      container.insertAdjacentHTML("afterbegin", renderCollection(listKey, info));
+      bindCollectionFields(container.firstElementChild).fields.Title.focus();
+      updateCollectionChoices(listKey);
+      button.disabled = !availableCollectionKey();
+      return;
+    }
+    const row = button.closest("[data-edit-collection]");
+    const key = row.dataset.editCollection;
+    const collection = session.collections.get(key);
+    collection.deleted = !collection.deleted;
+    collection.fields.Title.disabled = collection.fields.NOTE.disabled = collection.deleted;
+    row.classList.toggle("pending_delete", collection.deleted);
+    row.querySelector("[data-collection-delete-status]").hidden = !collection.deleted;
+    button.textContent = collection.deleted ? "元に戻す" : "リンク集を削除";
+    updateCollectionChoices(key);
+  }
+
+  function handleAction(event){
+    const button = event.target.closest("button[data-edit-action]");
+    if(!button || !session || session.saving) return;
+    const action = button.dataset.editAction;
+    if(action === "add"){
+      const toolbar = button.closest(".link_batch_add");
+      toolbar.insertAdjacentHTML("afterend", renderCard({}));
+      const record = session.cards.at(-1);
+      record.card = toolbar.nextElementSibling;
+      record.card.querySelector("[data-field='Name']").focus();
+      return;
+    }
+    const card = button.closest("[data-edit-card]");
+    const record = session.cards[Number(card.dataset.editCard)];
+    if(action === "delete"){
+      record.deleted = !record.deleted;
+      card.classList.toggle("pending_delete", record.deleted);
+      card.querySelector(".link_batch_fields").disabled = record.deleted;
+      card.querySelector("[data-delete-status]").hidden = !record.deleted;
+      for(const revealed of card.querySelectorAll('[data-edit-action="show-password"][aria-pressed="true"]')){
+        togglePassword(revealed);
+      }
+      button.textContent = record.deleted ? "元に戻す" : "削除";
+    }else if(action === "open-accounts"){
+      openAccounts(record, button);
+    }else if(action === "add-account"){
+      addAccount(record).querySelector("[data-account]").focus();
+    }else if(action === "delete-account"){
+      const row = button.closest(".link_batch_account");
+      record.accountRows.delete(row);
+      row.remove();
+      card.querySelector("[data-edit-action='add-account']").focus();
+    }else if(action === "show-password"){
+      togglePassword(button);
+    }
+  }
+
+  function init(){
+    area = document.getElementById("areaD");
+    sidebar = document.getElementById("areaB");
+    editButton = document.getElementById("link_batch_edit");
+    applyButton = document.getElementById("link_batch_apply");
+    cancelButton = document.getElementById("link_batch_cancel");
+    status = document.getElementById("link_batch_status");
+    editButton.addEventListener("click", begin);
+    applyButton.addEventListener("click", apply);
+    cancelButton.addEventListener("click", cancel);
+    sidebar.addEventListener("input", event => {
+      const row = event.target.closest("[data-edit-collection]");
+      if(!row || !session) return;
+      updateCollectionChoices(row.dataset.editCollection);
+    });
+    sidebar.addEventListener("click", handleCollectionAction);
+    area.addEventListener("click", handleAction);
+    area.addEventListener("change", event => {
+      if(event.target.dataset.field === "collection") updateCollectionHint(event.target);
+      if(event.target.dataset.field !== "icon") return;
+      const image = event.target.closest("[data-edit-card]").querySelector("[data-edit-icon]");
+      const icon = event.target.value;
+      image.hidden = !/^[\w.-]+$/.test(icon);
+      if(!image.hidden) image.src = "icon/" + encodeURIComponent(icon);
+    });
+    window.addEventListener("beforeunload", event => {
+      if(session && (session.saving || hasChanges())){
+        event.preventDefault();
+        event.returnValue = "";
+      }
+    });
+  }
+
+  return {init, active:() => !!session, mounted:() => !!session?.mounted, renderToolbar, renderCard, renderCollection, renderCollectionToolbar, mount, cardAnchor};
+})();

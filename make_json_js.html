@@ -5,6 +5,7 @@
   <script src="account_crypto.js"></script>
   <script src="password_peek.js"></script>
   <script src="link_preview.js"></script>
+  <script src="link_edit_shared.js"></script>
   <script src="area_b_order.js"></script>
   <style>
     .password_toggle {
@@ -284,7 +285,7 @@ async function runEditorTool(action){
   const message = document.getElementById("editor_tool_message");
   message.textContent = "";
   if(parent === window){
-    message.textContent = "index.html の「登録情報の更新」から操作してください。";
+    message.textContent = "index.html の「リンク集の管理」から操作してください。";
     return;
   }
   try {
@@ -1200,25 +1201,6 @@ function set_form_flow(itemDefinitions, listItem){
 }
 
 
-function saveLinkEditorChanges(changes){
-  if(changes.some(({key, before}) => storage.getItem(key) !== before)){
-    throw new Error("登録内容が変更されました。設定一覧から開き直してください。");
-  }
-  const written = [];
-  try {
-    for(const change of changes){
-      storage.setItem(change.key, change.after);
-      written.push(change);
-    }
-  } catch(error) {
-    for(const {key, before} of written.reverse()){
-      if(before === null) storage.removeItem(key);
-      else storage.setItem(key, before);
-    }
-    throw error;
-  }
-}
-
 async function updateLinkStorageFromForm(button){
   const isNewLinkData = isCreatingNewLinkData;
   const listKey = isNewLinkData && getLinkDataFromStorage(currentListKey) != null
@@ -1378,33 +1360,6 @@ async function updateLinkStorageFromForm(button){
     button.disabled = false;
     formElements.inert = false;
   }
-}
-
-function parseCategoryInput(categoryInput){
-  const categoryList = [];
-  const categoryLines = categoryInput.split("\n");
-
-  for(const lineIndex in categoryLines){
-    const categoryParts = categoryLines[lineIndex].split('"');
-    const categoryKey = categoryParts[1];
-    let categoryKana = categoryParts[3];
-
-    if(typeof categoryKey === "undefined" || categoryKey == ""){
-      continue;
-    }
-
-    if(typeof categoryKana === "undefined"){
-      categoryKana = "";
-    }else if(categoryKana != ""){
-      const firstKanaChar = categoryKana[0];
-      const normalizedFirstKanaChar = firstKanaChar.normalize('NFD')[0];
-      categoryKana = categoryKana.replace(firstKanaChar, normalizedFirstKanaChar);
-    }
-
-    categoryList.push({"key": categoryKey, "kana": categoryKana});
-  }
-
-  return categoryList;
 }
 
 

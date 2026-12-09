@@ -9,6 +9,8 @@
   <script src="account_crypto.js"></script>
   <script src="password_peek.js"></script>
   <script src="link_preview.js"></script>
+  <script src="link_edit_shared.js"></script>
+  <script src="link_batch_editor.js"></script>
   <script src="area_b_order.js"></script>
   <script src="icon_catalog.json.js"></script>
   <script src="area_c_icon_mapinfo.js"></script>
@@ -36,7 +38,8 @@ let load_arr = [];
 
 
 let list = [];
-const linkSourceTitles = new WeakMap();
+const linkCollectionSources = new WeakMap();
+const linkSources = new WeakMap();
 let listinfo = [];
 let visibleLinkIds = [];
 let isAreaBFilterActive = false;
@@ -85,6 +88,7 @@ function getLinkDataFromStorage(listKey){
     const linkData = JSON.parse(storedValue);
     if(!isValidLinkData(linkData)) return null;
     linkData["info"]["ID"] = normalizeLinkInfoId(linkData["info"]["ID"]);
+    linkCollectionSources.set(linkData, {listKey, before:storedValue});
     return linkData;
   } catch (error) {
     console.warn("Invalid link data in Web Storage:", listKey, error);
@@ -1289,10 +1293,15 @@ async function exportStorageBackup(mode, entries, complete){
       }
     }
   });
+  const {fileName, content} = makeStorageBackupDownload(entries, complete, exportedAt);
+  downloadTextFile(fileName, content, "application/json");
+}
+
+function makeStorageBackupDownload(entries, complete, exportedAt = new Date().toISOString()){
   const backup = {format:BACKUP_FORMAT, version:complete ? BACKUP_FORMAT_VERSION : SELECTED_BACKUP_FORMAT_VERSION, exportedAt, entries};
   const timestamp = exportedAt.slice(0, 19).replace(/:/g, "-");
   const filePrefix = complete ? "LinkLists-backup-" : "LinkLists-selected-links-";
-  downloadTextFile(filePrefix + timestamp + "Z.json", JSON.stringify(backup, null, 2), "application/json");
+  return {fileName:filePrefix + timestamp + "Z.json", content:JSON.stringify(backup, null, 2)};
 }
 
 function parseStorageBackup(backup){
@@ -1489,9 +1498,11 @@ function set_List(){
     const linkInfoId = normalizeLinkInfoId(load_arr[lp]["info"]["ID"]);
     const matchesAreaBSelection = !isAreaBFilterActive || b1key.includes(linkInfoId);
     if (visibleLinkIds.includes(linkInfoId) && (includeAreaBUnselected || matchesAreaBSelection)) {
-      const sourceTitle = load_arr[lp].info.Title || "（Title未設定）";
-      for(const linkItem of load_arr[lp]["list"]){
-        linkSourceTitles.set(linkItem, sourceTitle);
+      const data = load_arr[lp];
+      const title = data.info.Title || "（Title未設定）";
+      const {listKey} = linkCollectionSources.get(data);
+      for(const [index, linkItem] of data.list.entries()){
+        linkSources.set(linkItem, {title, listKey, index});
         list.push(linkItem);
       }
       listinfo = listinfo.concat(load_arr[lp]["info"]);
@@ -1564,12 +1575,106 @@ div.areaA form {
 .areaA_search_scope {
   white-space: nowrap;
 }
-.areaA_json_controls {
+.areaA_edit_controls {
   margin-left: auto;
   padding-right: 4px;
   display: flex;
   align-items: center;
   gap: 4px;
+}
+#link_batch_status {
+    font-size: .85rem;
+}
+.link_batch_add {
+    padding: 6px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+.link_batch_card {
+    position: relative;
+    cursor: default;
+}
+.link_batch_card_actions {
+    position: absolute;
+    top: 5px;
+    right: 5px;
+    display: flex;
+    justify-content: flex-end;
+    align-items: center;
+    gap: 6px;
+}
+.link_batch_fields {
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+}
+.link_batch_fields label {
+    display: grid;
+    gap: 2px;
+    min-width: 0;
+    margin: 4px 0;
+}
+.link_batch_fields input,
+.link_batch_fields select,
+.link_batch_fields textarea {
+    box-sizing: border-box;
+    width: 100%;
+}
+.link_batch_heading {
+    display: flex;
+    align-items: end;
+    flex-wrap: wrap;
+    gap: 6px;
+    padding-right: 9rem;
+}
+.link_batch_heading img {
+    height: 70px;
+}
+.link_batch_heading label:first-of-type,
+.link_batch_fields .div_url label {
+    flex: 1 1 12rem;
+}
+.link_batch_account {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: end;
+    gap: 5px;
+}
+.link_batch_account svg {
+    width: 16px;
+    height: 16px;
+}
+.link_batch_card.pending_delete .link_batch_fields {
+    opacity: .55;
+}
+.link_batch_error {
+    color: #9e2222;
+}
+.link_batch_error:empty {
+    display: none;
+}
+.areaA_main_controls[inert],
+#areaC[inert] {
+    opacity: .65;
+}
+.link_batch_collection {
+    cursor: default;
+}
+.link_batch_collection label {
+    margin: 4px 0;
+}
+.link_batch_collection input[type="text"] {
+    display: block;
+    box-sizing: border-box;
+    width: 100%;
+}
+.link_batch_collection.pending_delete label {
+    opacity: .55;
+}
+.areaB_settings_button:disabled {
+    color: #777;
 }
 main div.areaB {
     width: calc(20% - 10px);
@@ -1826,9 +1931,11 @@ textarea{
     <input type="button" value="リセット" onclick="pageReload();" />
     <input type="button" value="ヘルプ" onclick="window.open('help.html', '_blank', 'noopener,noreferrer');" />
     </span>
-    <span class="areaA_json_controls">
-    <input type="file" id="linkJsonImportFiles" accept=".json,application/json" multiple style="display:none" onchange="importLinkJsonFiles(this.files); this.value='';" />
-    <input type="button" value="JSON取込" onclick="document.getElementById('linkJsonImportFiles').click();" />
+    <span class="areaA_edit_controls">
+    <span id="link_batch_status" role="status"></span>
+    <button type="button" id="link_batch_cancel" hidden>取消</button>
+    <button type="button" id="link_batch_apply" hidden>反映</button>
+    <button type="button" id="link_batch_edit">編集</button>
     </span>
   </form>
 </div>
@@ -1850,6 +1957,8 @@ textarea{
   <p>リンク情報、表示設定、拡張設定、操作ログを1つのJSONに出力し、別のブラウザで復元できます。</p>
   <p>出力時にアカウント情報を含めるか選べます。自分で出力したファイルを使い、安全な場所に保管してください。</p>
   <p>リンク集ごとに出力・復元する対象を選べます。全データを復元すると、このブラウザの登録内容が置き換わります。</p>
+  <input type="file" id="linkJsonImportFiles" accept=".json,application/json" multiple hidden onchange="if(this.files.length){ this.closest('dialog').close(); importLinkJsonFiles(this.files); this.value=''; }">
+  <button type="button" onclick="document.getElementById('linkJsonImportFiles').click()">JSON取込</button>
   <button type="button" onclick="chooseStorageBackupExport()">完全バックアップを出力</button>
   <button type="button" onclick="chooseBatchJsonExport()">個別JSONを一括出力</button>
   <input type="file" id="storageBackupFile" accept=".json,application/json" hidden onchange="importStorageBackup(this)">
@@ -1878,6 +1987,15 @@ function hasIconValue(iconValue) {
     return typeof iconValue !== 'undefined' && iconValue != "";
 }
 
+function decodeLinkUrl(value){
+  if(value == null) return "";
+  try {
+    return decodeURI(value);
+  } catch {
+    return String(value);
+  }
+}
+
 function pageReload(){ // ページ再読み込み
   recordOperationLog("リセット", "リセットボタン____displayedLinkCount=" + getDisplayedLinkCount());
   window.location.reload();
@@ -1896,25 +2014,32 @@ function reorderAreaB(){
 
 function showAreaB()
 {
+    const editing = linkBatchEditor.active();
+    if(editing && linkBatchEditor.mounted()) return;
     const startupIds = new Set(getStartupSelectedLinkIds());
     const groups = {
         selected: {title:"起動時に選択", rows:[]},
         unselected: {title:"起動時に未選択", rows:[]}
     };
     const orderedLinks = orderAreaBLinks(load_arr, linkData => normalizeLinkInfoId(linkData.info.ID));
-    for(const {info:linkInfo} of orderedLinks){
+    for(const data of orderedLinks){
+        const linkInfo = data.info;
         const linkInfoId = normalizeLinkInfoId(linkInfo["ID"]);
         if (!isLinkInfoVisible(linkInfoId)) {
           continue;
         }
         const checkedAttr = (!isAreaBFilterActive || b1key.includes(linkInfoId)) ? "checked='checked'" : "";
-        let row = "<label class='div_f1'>";
-        row += "<input type='checkbox' name='areaB1' value='" + escapeHtml(linkInfoId) + "' onclick='selectEventFlowB(this.name, this.value, this.checked)' " + checkedAttr + ">" + escapeImportHtml(linkInfo["Title"] || "Title未設定");
-        row += "<BR />　<small>" + escapeImportHtml(linkInfo["NOTE"] || "") + "</small></label>";
+        const checkbox = "<input type='checkbox' name='areaB1' value='" + escapeHtml(linkInfoId) + "' " + checkedAttr;
+        const row = editing
+          ? linkBatchEditor.renderCollection(linkCollectionSources.get(data).listKey, linkInfo, checkbox + " disabled aria-label='リンク集の表示'>")
+          : "<label class='div_f1'>" + checkbox + " onclick='selectEventFlowB(this.name, this.value, this.checked)'>"
+            + escapeImportHtml(linkInfo.Title || "Title未設定") + "<BR />　<small>"
+            + escapeImportHtml(linkInfo.NOTE || "") + "</small></label>";
         const group = startupIds.has(linkInfoId) ? groups.selected : groups.unselected;
         group.rows.push(row);
     }
-    let wStr = "<form name='areaB'>";
+    let wStr = "<form name='areaB' onsubmit='return false'>";
+    if(editing) wStr += linkBatchEditor.renderCollectionToolbar();
     for(const [name, {title, rows}] of Object.entries(groups)){
         if(rows.length === 0) continue;
         const id = "areaB_startup_" + name;
@@ -1923,8 +2048,10 @@ function showAreaB()
         wStr += "<summary>" + title + "</summary><div class='areaB_group_links'>" + rows.join("") + "</div></details>";
     }
     wStr += "</form>";
+    if(editing) wStr += "<div inert>";
     wStr += "<HR>";
-    wStr += "<center><input type='button' value='登録情報の更新' onclick='editLinkInfo()' /></center>";
+    wStr += "<center><input type='button' class='areaB_settings_button' value='リンク集の管理' onclick='editLinkInfo()'"
+      + (editing ? " disabled" : "") + " /></center>";
 
     //------------//
     //フィルター用アイコンを描画
@@ -1937,6 +2064,7 @@ function showAreaB()
     wStr += "<HR>";
     wStr += checkEventMsg(targetDateList);
     wStr += checkWeekEventMsg(targetWeekList);
+    if(editing) wStr += "</div>";
 
     document.getElementById("areaB").innerHTML = wStr;
 }
@@ -2054,24 +2182,21 @@ function showOperationLog(){
   document.getElementById("operationLogDialog").showModal();
 }
 
-function showAreaC(showFlg){
+function showAreaC(showFlg, retainedTags = []){
   // showFlg 0:チェックボックス付けるか判定しない, 1:判定する
   let wStr = "";
   let words = new Array();
   let kanas = new Array();
   let tmpIcons = new Array();
   words.length = kanas.length = icons.length = tmpIcons.length = 0;
-  let wdcount = {};
+  let wdcount = Object.create(null);
   let isSelected = 1;
 
   tmpIcons = setAvailableIcons(tmpIcons);
 
   for(lpa=0; lpa<list.length; lpa++){
     lp0 = lpa;
-    let decoUrl = "";
-    if(typeof list[lp0]["URL"] !== 'undefined'){
-      decoUrl = decodeURI( list[lp0]["URL"] );
-    }
+    const decoUrl = decodeLinkUrl(list[lp0]["URL"]);
 
     let cateStr = "";
     for(lpf=0; lpf<list[lp0]["category"].length; lpf++){
@@ -2103,6 +2228,9 @@ function showAreaC(showFlg){
     }
   }
 
+  for(const tag of retainedTags){
+    if(!Object.hasOwn(wdcount, tag)) wdcount[tag] = tag;
+  }
   // キーと値にそれぞれキーをつけた連想配列を格納した配列の作成
   arr = Object.keys(wdcount).map((e)=>({key:e,value:wdcount[e]}))
 
@@ -2205,7 +2333,7 @@ function setSelectFlg(tgtIcon, tgtName, tgtUrl, tgtCategory, tgtNote, tgtDecoUrl
 }
 
 function setAvailableIcons(iconNames){
-  // 登録情報の更新に表示するアイコンをカタログから設定
+  // リンク集の管理に表示するアイコンをカタログから設定
   if(typeof iconCatalog !== "undefined" && Array.isArray(iconCatalog["icons"])){
     for(let iconIndex = 0; iconIndex < iconCatalog["icons"].length; iconIndex++){
       iconNames.push(iconCatalog["icons"][iconIndex]);
@@ -2237,10 +2365,7 @@ function getDisplayedLinkCount(){
       categoryText += list[linkIndex]["category"][categoryIndex]["key"];
     }
 
-    let decodedUrl;
-    if(typeof list[linkIndex]["URL"] !== 'undefined'){
-      decodedUrl = decodeURI(list[linkIndex]["URL"]);
-    }
+    const decodedUrl = decodeLinkUrl(list[linkIndex]["URL"]);
 
     if(setSelectFlg(list[linkIndex]["icon"], list[linkIndex]["Name"], list[linkIndex]["URL"], categoryText, list[linkIndex]["note"], decodedUrl) == 1){
       displayedLinkCount += 1;
@@ -2252,18 +2377,20 @@ function getDisplayedLinkCount(){
 
 function showAreaD()
 {
+  const editing = linkBatchEditor.active();
+  if(editing && linkBatchEditor.mounted()) return;
   const previewHosts = new Set(linkPreview.getAllowedHosts());
   hidePasswordPeek();
   let wStr = "";
   let isSelected = 1;
-  let headStr = "";
+  let lastHeading;
   document.getElementById("areaD").innerHTML = "";
 
   //昇順ソート
+  const sortName = item => String(item.kana || item.Name || "");
   list.sort(function(a,b){
-    let exA = exB = "";
-    exA = hiraToKana( a["kana"].toLowerCase() );
-    exB = hiraToKana( b["kana"].toLowerCase() );
+    const exA = hiraToKana(sortName(a).toLowerCase());
+    const exB = hiraToKana(sortName(b).toLowerCase());
     if(exA < exB ) return -1;
     if(exA > exB ) return 1;
     return 0;
@@ -2276,28 +2403,29 @@ function showAreaD()
       cateStr += list[lp0]["category"][lpf]["key"];
     }
 
-    let decoUrl;
-    if(typeof list[lp0]["URL"] !== 'undefined'){
-      decoUrl = decodeURI( list[lp0]["URL"] );
-    } 
+    const decoUrl = decodeLinkUrl(list[lp0]["URL"]);
     
     isSelected = setSelectFlg( list[lp0]["icon"], list[lp0]["Name"], list[lp0]["URL"], cateStr, list[lp0]["note"], decoUrl );
 
     if(isSelected == 1)
     {
-      if( hiraToKana(list[lp0]["kana"][0].toUpperCase()).normalize('NFD')[0] != hiraToKana(headStr.toUpperCase()).normalize('NFD')[0]){
-        headStr = list[lp0]["kana"][0];
-        let headingText = hiraToKana( headStr.toUpperCase() );
-        headingText = headingText.normalize('NFD')[0];  // 濁音→静音
+      const headingText = getNormalizedKanaInitial(sortName(list[lp0]));
+      if(headingText && headingText !== lastHeading){
+        lastHeading = headingText;
         wStr += "<div class='div_f0'>";
         wStr += "<B>" + escapeHtml(headingText) + "</B>";
         wStr += "</div>"
       }
 
-      wStr += "<div class='div_f1'>";
+      const source = linkSources.get(list[lp0]);
+      if(editing){
+        wStr += linkBatchEditor.renderCard(list[lp0], source);
+        continue;
+      }
+      wStr += "<div class='div_f1' data-link-anchor='" + linkBatchEditor.cardAnchor(source) + "'>";
       const linkUrl = String(list[lp0]["URL"] || "").replace(/&amp;/g, "&").trim().replace(/[\t\r\n]/g, "");
       const safeUrl = /^(?:javascript|vbscript|data):/i.test(linkUrl) ? "#" : linkUrl;
-      wStr += "<a href='"+ escapeHtml(safeUrl) +"' target='_blank' rel='noopener noreferrer' onclick='recordOperationLog(\"リンククリック\", this.textContent.trim())'>";
+      wStr += "<a data-scroll-part='title' href='"+ escapeHtml(safeUrl) +"' target='_blank' rel='noopener noreferrer' onclick='recordOperationLog(\"リンククリック\", this.textContent.trim())'>";
 
       // アイコン情報あれば表示
       if(hasIconValue(list[lp0]["icon"])){
@@ -2306,7 +2434,7 @@ function showAreaD()
       wStr += escapeHtml(list[lp0]["Name"]);
       wStr += "</a>";
       wStr += "<small>";
-      wStr += "<div class='div_url'>";
+      wStr += "<div class='div_url' data-scroll-part='url'>";
       wStr += linkPreview.renderButtons(linkUrl, list[lp0]["Name"], previewHosts);
       wStr += "<span class='link_url_text'>" + escapeHtml(decoUrl || "") + "</span>";
       wStr += "</div>";
@@ -2314,34 +2442,36 @@ function showAreaD()
       const accounts = getLinkAccounts(linkItem);
       if(accounts.length === 0 && (linkItem.encryptedAccounts || accountVault.plaintext(linkItem).length)){
         const lockedIndex = linkItem.encryptedAccounts ? " data-locked-account-index='" + lp0 + "'" : "";
-        wStr += "<div class='div_account'" + lockedIndex + "><button type='button' onclick='unlockLinkAccounts(" + lp0 + ")'>アカウントを表示・コピー</button></div>";
+        wStr += "<div class='div_account' data-scroll-part='accounts'" + lockedIndex + "><button type='button' onclick='unlockLinkAccounts(" + lp0 + ")'>アカウントを表示・コピー</button></div>";
       }
       if(accounts.length > 0){
-        wStr += "<div class='div_account'>" + renderLinkAccountControls(accounts, lp0) + "</div>";
+        wStr += "<div class='div_account' data-scroll-part='accounts'>" + renderLinkAccountControls(accounts, lp0) + "</div>";
       }
       wStr += "<hr width='100%'>";
 
       // note の改行(\n)を数えて textarea タグの高さを設定する
-      let noteRows = ( list[lp0]["note"].match( /\n/g ) || [] ).length + 2 ;
+      let noteRows = (String(list[lp0]["note"] ?? "").match(/\n/g) || []).length + 2;
       // console.log("noteRows = " + noteRows + ", note = " + list[lp0]["note"]);
-      wStr += "<textarea rows='"+ noteRows +"'>";
-      wStr += escapeHtml(list[lp0]["note"]);
+      wStr += "<textarea data-scroll-part='note' rows='"+ noteRows +"'>";
+      wStr += escapeHtml(list[lp0]["note"] ?? "");
       wStr += "</textarea><BR />";
 
-      const sourceTitle = linkSourceTitles.get(list[lp0]);
+      wStr += "<span data-scroll-part='tags'>";
+      const sourceTitle = source?.title;
       if(sourceTitle){
         wStr += "<strong>" + escapeHtml(sourceTitle) + "</strong>";
         if(cateStr) wStr += " ";
       }
-      wStr += escapeHtml(cateStr);
+      wStr += escapeHtml(cateStr) + "</span>";
       wStr += "</small>";
       wStr += "</div>";
     }
   }
   if(wStr.length <= 0) wStr = "ヒット 0 件";
   const area = document.getElementById("areaD");
-  area.innerHTML = wStr;
-  showAvailableLinkAccounts(area);
+  area.innerHTML = editing ? linkBatchEditor.renderToolbar() + wStr : wStr;
+  if(editing) linkBatchEditor.mount();
+  else showAvailableLinkAccounts(area);
 }
 
 function set_C1key_B1key(){
@@ -2513,6 +2643,7 @@ function showArea100(){
 // areaB (jsファイル一覧) チェックボックスの選択時の処理フロー
 function selectEventFlowB(controlName, changedValue, checked)
 {
+  if(linkBatchEditor.active()) return;
   set_Initial();      // 変数を初期化
   set_C1key_B1key(); // b1key c1key を設定
   set_List();        // b1key をもとに list を設定
@@ -2526,6 +2657,7 @@ function selectEventFlowB(controlName, changedValue, checked)
 // areaC (カテゴリ一覧) チェックボックスの選択時の処理フロー
 function selectEventFlowC(actionSource, changedValue, checked)
 {
+  if(linkBatchEditor.active()) return;
   let operationLogDetail = "";
   if(actionSource == "checkbox"){
     operationLogDetail = "areaC1=" + changedValue + "____checked=" + checked
@@ -2548,6 +2680,7 @@ function selectEventFlowC(actionSource, changedValue, checked)
 
 //-----------------------------------
 // ROOTフロー：起動時の処理
+linkBatchEditor.init();
 linkPreview.init();
 loadEnhancementDataFromStorage();
 refreshLoadArrFromStorage();
