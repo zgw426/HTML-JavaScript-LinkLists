@@ -21,6 +21,8 @@ const linkBatchEditor = (() => {
   const collectionBackground = collection => backgroundName(collection?.background ?? collection?.data.info.background);
 
   async function chooseBackground(current){
+    const usage = countLinkBackgrounds([...session.collections.values()]
+      .filter(collection => !collection.deleted).map(collectionBackground), {includeNone:true});
     const dialog = document.createElement("dialog");
     dialog.className = "link_picker_dialog link_background_dialog";
     dialog.setAttribute("aria-labelledby", "link-background-picker-title");
@@ -31,7 +33,7 @@ const linkBatchEditor = (() => {
           <button type="button" data-picker-close aria-label="背景選択を閉じる" title="閉じる">×</button>
         </div>
         <div class="link_background_choices" role="group" aria-label="背景の候補">
-          ${renderLinkBackgroundChoices(current, true)}
+          ${renderLinkBackgroundChoices(current, {focusCurrent:true, usage})}
         </div>
       </div>`;
     let selection = null;

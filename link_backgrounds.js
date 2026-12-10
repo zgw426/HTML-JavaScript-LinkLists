@@ -47,13 +47,22 @@ function linkBackgroundPath(name){
   return "background/" + encodeURIComponent(name).replace(/['()]/g, char => "%" + char.charCodeAt(0).toString(16));
 }
 
-function renderLinkBackgroundChoices(current, focusCurrent = false){
+function countLinkBackgrounds(names, {includeNone = false} = {}){
+  const counts = new Map();
+  for(const name of names){
+    if(isLinkBackgroundName(name) || (includeNone && name === "")) counts.set(name, (counts.get(name) ?? 0) + 1);
+  }
+  return counts;
+}
+
+function renderLinkBackgroundChoices(current, {focusCurrent = false, usage} = {}){
   const choices = readLinkBackgroundNames();
   if(isLinkBackgroundName(current)) choices.add(current);
   return ["", ...choices].map(name => `
     <button type="button" data-background-choice="${escapeHtml(name)}" aria-pressed="${name === current}" ${focusCurrent && name === current ? "autofocus" : ""}>
       ${name ? `<img src="${linkBackgroundPath(name)}" alt="">` : '<span class="link_background_blank" aria-hidden="true"></span>'}
       <span>${escapeHtml(linkBackgroundLabel(name))}</span>
+      ${usage ? `<small>使用中のリンク集 ${usage.get(name) ?? 0} 件</small>` : ""}
     </button>`).join("");
 }
 
@@ -69,12 +78,7 @@ function initLinkBackgroundCatalog(panel, refreshAssignment){
   const searchName = name => name.normalize("NFKC").toLowerCase();
 
   function usageCounts(){
-    const counts = new Map();
-    for(const key of linkListKeys){
-      const name = getLinkDataFromStorage(key)?.info.background;
-      if(isLinkBackgroundName(name)) counts.set(name, (counts.get(name) ?? 0) + 1);
-    }
-    return counts;
+    return countLinkBackgrounds(linkListKeys.map(key => getLinkDataFromStorage(key)?.info.background));
   }
 
   function saveNames(before, names, status){
