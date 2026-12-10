@@ -16,31 +16,51 @@ function isLinkBackgroundName(name){
     && !/[<>:"/\\|?*\u0000-\u001f\u007f\uD800-\uDFFF]/u.test(name);
 }
 
-function validLinkBackgroundNames(names){
-  return Array.isArray(names) && names.every(isLinkBackgroundName);
+function isLinkBackgroundTitle(title){
+  return typeof title === "string" && title.trim() !== "" && !/[\u0000-\u001f\u007f]/.test(title);
 }
 
-function readLinkBackgroundNames(raw = storage.getItem(LINK_BACKGROUNDS_STORAGE_KEY)){
+function validLinkBackgroundCatalog(data){
+  return Array.isArray(data) && (data.every(isLinkBackgroundName)
+    || data.every(entry => entry && isLinkBackgroundName(entry.name) && isLinkBackgroundTitle(entry.title)));
+}
+
+function defaultLinkBackgroundTitle(name){
+  return defaultLinkBackgrounds.get(name) ?? name.slice(0, -4);
+}
+
+function linkBackgroundCatalogFromEntries(entries){
+  return new Map(entries.map(entry => typeof entry === "string"
+    ? [entry, defaultLinkBackgroundTitle(entry)]
+    : [entry.name, entry.title.trim()]));
+}
+
+function linkBackgroundCatalogEntries(catalog){
+  return [...catalog].map(([name, title]) => ({name, title}));
+}
+
+function readLinkBackgroundCatalog(raw = storage.getItem(LINK_BACKGROUNDS_STORAGE_KEY)){
   try {
-    const names = JSON.parse(raw ?? "null");
-    if(validLinkBackgroundNames(names)) return new Set(names);
+    const data = JSON.parse(raw ?? "null");
+    if(validLinkBackgroundCatalog(data)) return linkBackgroundCatalogFromEntries(data);
   } catch {
     // Use the supplied backgrounds if the saved catalog cannot be read.
   }
-  return new Set(defaultLinkBackgrounds.keys());
+  return new Map(defaultLinkBackgrounds);
 }
 
 function mergeLinkBackgroundNames(raw, collections){
-  const registered = readLinkBackgroundNames(raw ?? null);
+  const registered = readLinkBackgroundCatalog(raw ?? null);
   const originalCount = registered.size;
   for(const {info} of collections){
-    if(isLinkBackgroundName(info.background)) registered.add(info.background);
+    const name = info.background;
+    if(isLinkBackgroundName(name) && !registered.has(name)) registered.set(name, defaultLinkBackgroundTitle(name));
   }
-  return registered.size === originalCount ? raw : JSON.stringify([...registered]);
+  return registered.size === originalCount ? raw : JSON.stringify(linkBackgroundCatalogEntries(registered));
 }
 
-function linkBackgroundLabel(name){
-  return name ? defaultLinkBackgrounds.get(name) ?? name : "背景なし";
+function linkBackgroundLabel(name, catalog = readLinkBackgroundCatalog()){
+  return name ? catalog.get(name) ?? defaultLinkBackgroundTitle(name) : "背景なし";
 }
 
 function linkBackgroundPath(name){
@@ -56,21 +76,23 @@ function countLinkBackgrounds(names, {includeNone = false} = {}){
 }
 
 function renderLinkBackgroundChoices(current, {focusCurrent = false, usage} = {}){
-  const choices = readLinkBackgroundNames();
+  const catalog = readLinkBackgroundCatalog();
+  const choices = new Set(["", ...catalog.keys()]);
   if(isLinkBackgroundName(current)) choices.add(current);
-  return ["", ...choices].map(name => `
+  return [...choices].map(name => `
     <button type="button" data-background-choice="${escapeHtml(name)}" aria-pressed="${name === current}" ${focusCurrent && name === current ? "autofocus" : ""}>
       ${name ? `<img src="${linkBackgroundPath(name)}" alt="">` : '<span class="link_background_blank" aria-hidden="true"></span>'}
-      <span>${escapeHtml(linkBackgroundLabel(name))}</span>
+      <span>${escapeHtml(linkBackgroundLabel(name, catalog))}</span>
       ${usage ? `<small>使用中のリンク集 ${usage.get(name) ?? 0} 件</small>` : ""}
     </button>`).join("");
 }
 
-function initLinkBackgroundCatalog(panel, refreshAssignment){
+function initLinkBackgroundCatalog(panel){
   const format = "HTML-JavaScript-LinkLists.backgrounds";
   const query = panel.querySelector("[data-background-query]");
   const form = panel.querySelector("[data-background-register]");
   const filename = form.elements.backgroundFilename;
+  const initialTitle = form.elements.backgroundTitle;
   const list = panel.querySelector("[data-background-catalog]");
   const message = panel.querySelector("[data-background-catalog-message]");
   const importButton = panel.querySelector("[data-background-import]");
@@ -81,10 +103,10 @@ function initLinkBackgroundCatalog(panel, refreshAssignment){
     return countLinkBackgrounds(linkListKeys.map(key => getLinkDataFromStorage(key)?.info.background));
   }
 
-  function saveNames(before, names, status){
-    saveLinkEditorChanges([{key:LINK_BACKGROUNDS_STORAGE_KEY, before, after:JSON.stringify([...names])}]);
+  function saveCatalog(before, catalog, status){
+    const after = JSON.stringify(linkBackgroundCatalogEntries(catalog));
+    saveLinkEditorChanges([{key:LINK_BACKGROUNDS_STORAGE_KEY, before, after}]);
     render();
-    refreshAssignment();
     message.textContent = status;
   }
 
@@ -93,22 +115,53 @@ function initLinkBackgroundCatalog(panel, refreshAssignment){
     try {
       if(usageCounts().has(name)) throw new Error("使用中の背景です。リンク集の背景を変更してから削除してください。");
       const before = storage.getItem(LINK_BACKGROUNDS_STORAGE_KEY);
-      const names = readLinkBackgroundNames(before);
-      if(!names.delete(name)) throw new Error("この背景画像は登録されていません。");
-      saveNames(before, names, name + " の登録を削除しました。");
+      const catalog = readLinkBackgroundCatalog(before);
+      if(!catalog.delete(name)) throw new Error("この背景画像は登録されていません。");
+      saveCatalog(before, catalog, name + " の登録を削除しました。");
       query.focus();
     } catch(error) {
       message.textContent = error.message;
     }
   }
 
+  function renderTitleEditor(name, currentTitle){
+    const editForm = document.createElement("form");
+    editForm.className = "background_title_editor";
+    editForm.innerHTML = '<input type="text" required><button type="submit" disabled>保存</button>';
+    const input = editForm.querySelector("input");
+    const save = editForm.querySelector("button");
+    input.setAttribute("aria-label", name + " のタイトル");
+    input.value = currentTitle;
+    input.addEventListener("input", () => {
+      const title = input.value.trim();
+      save.disabled = !isLinkBackgroundTitle(title) || title === currentTitle;
+    });
+    editForm.addEventListener("submit", event => {
+      event.preventDefault();
+      if(save.disabled) return;
+      try {
+        const title = input.value.trim();
+        if(!isLinkBackgroundTitle(title)) throw new Error("タイトルを入力してください。");
+        const before = storage.getItem(LINK_BACKGROUNDS_STORAGE_KEY);
+        const catalog = readLinkBackgroundCatalog(before);
+        if(catalog.get(name) !== currentTitle) throw new Error("登録内容が変更されました。背景画像タブを開き直してください。");
+        catalog.set(name, title);
+        saveCatalog(before, catalog, name + " のタイトルを保存しました。");
+        query.focus();
+      } catch(error) {
+        message.textContent = error.message;
+      }
+    });
+    return editForm;
+  }
+
   function render(){
     const counts = usageCounts();
-    const names = readLinkBackgroundNames();
+    const catalog = readLinkBackgroundCatalog();
     const term = searchName(query.value.trim());
-    const matches = [...names].filter(name => searchName(name).includes(term) || searchName(linkBackgroundLabel(name)).includes(term));
+    const matches = [...catalog].filter(([name, title]) => searchName(name).includes(term) || searchName(title).includes(term));
     list.replaceChildren();
-    for(const name of matches){
+    for(const [name, label] of matches){
       const card = document.createElement("li");
       const image = document.createElement("img");
       image.alt = "";
@@ -119,8 +172,8 @@ function initLinkBackgroundCatalog(panel, refreshAssignment){
         missing.textContent = "画像ファイルが見つかりません";
         image.replaceWith(missing);
       }, {once:true});
-      const title = document.createElement("span");
-      title.textContent = name;
+      const fileLabel = document.createElement("span");
+      fileLabel.textContent = name;
       const count = counts.get(name) ?? 0;
       const usage = document.createElement("small");
       usage.textContent = "使用中のリンク集 " + count + " 件";
@@ -131,7 +184,7 @@ function initLinkBackgroundCatalog(panel, refreshAssignment){
       button.disabled = count > 0;
       if(count > 0) button.title = "リンク集の背景を変更してから削除してください。";
       button.addEventListener("click", () => remove(name));
-      card.append(image, title, usage, button);
+      card.append(image, renderTitleEditor(name, label), fileLabel, usage, button);
       list.append(card);
     }
     if(!matches.length){
@@ -147,12 +200,14 @@ function initLinkBackgroundCatalog(panel, refreshAssignment){
     const name = filename.value.trim();
     try {
       if(!isLinkBackgroundName(name)) throw new Error("拡張子 .svg を含むファイル名を入力してください。");
+      const title = initialTitle.value.trim() || defaultLinkBackgroundTitle(name);
+      if(!isLinkBackgroundTitle(title)) throw new Error("タイトルの形式が正しくありません。");
       const before = storage.getItem(LINK_BACKGROUNDS_STORAGE_KEY);
-      const names = readLinkBackgroundNames(before);
-      if(names.has(name)) throw new Error("同じファイル名はすでに登録されています。");
-      names.add(name);
+      const catalog = readLinkBackgroundCatalog(before);
+      if(catalog.has(name)) throw new Error("同じファイル名はすでに登録されています。");
+      catalog.set(name, title);
       query.value = name;
-      saveNames(before, names, name + " を登録しました。");
+      saveCatalog(before, catalog, name + " を登録しました。");
       form.reset();
     } catch(error) {
       message.textContent = error.message;
@@ -162,7 +217,7 @@ function initLinkBackgroundCatalog(panel, refreshAssignment){
 
   panel.querySelector("[data-background-export]").addEventListener("click", () => {
     try {
-      const data = {format, version:1, registered:[...readLinkBackgroundNames()]};
+      const data = {format, version:2, registered:linkBackgroundCatalogEntries(readLinkBackgroundCatalog())};
       downloadTextFile("LinkLists-backgrounds.json", JSON.stringify(data, null, 2), "application/json");
       message.textContent = "背景画像一覧をJSON出力しました。";
     } catch(error) {
@@ -176,13 +231,21 @@ function initLinkBackgroundCatalog(panel, refreshAssignment){
     importButton.disabled = true;
     try {
       const data = JSON.parse((await file.text()).replace(/^\uFEFF/, ""));
-      if(data?.format !== format || data.version !== 1 || !validLinkBackgroundNames(data.registered)){
+      if(data?.format !== format || ![1, 2].includes(data.version) || !validLinkBackgroundCatalog(data.registered)){
         throw new Error("背景画像タブから出力したJSONファイルを選択してください。");
       }
       if(!confirm("背景画像の登録一覧を置き換えますか？ 使用中の背景画像は残ります。")) return;
       const before = storage.getItem(LINK_BACKGROUNDS_STORAGE_KEY);
+      const current = readLinkBackgroundCatalog(before);
+      const imported = linkBackgroundCatalogFromEntries(data.registered);
+      for(const name of data.registered.filter(isLinkBackgroundName)){
+        if(current.has(name)) imported.set(name, current.get(name));
+      }
+      for(const name of usageCounts().keys()){
+        if(!imported.has(name)) imported.set(name, linkBackgroundLabel(name, current));
+      }
       query.value = "";
-      saveNames(before, new Set([...data.registered, ...usageCounts().keys()]), "背景画像一覧を取り込みました。");
+      saveCatalog(before, imported, "背景画像一覧を取り込みました。");
     } catch(error) {
       message.textContent = "JSONを取り込めませんでした。 " + error.message;
     } finally {

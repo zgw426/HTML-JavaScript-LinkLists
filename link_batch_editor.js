@@ -428,7 +428,7 @@ const linkBatchEditor = (() => {
       }
       const info = {...collection.data.info, Title:Title.trim(), NOTE};
       const background = collectionBackground(collection);
-      if(background && background !== collection.data.info.background && !readLinkBackgroundNames().has(background)){
+      if(background && background !== collection.data.info.background && !readLinkBackgroundCatalog().has(background)){
         collection.fields.backgroundButton.focus();
         throw new Error("選択した背景画像の登録が削除されました。別の背景を選択してください。");
       }

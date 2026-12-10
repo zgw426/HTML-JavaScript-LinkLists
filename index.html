@@ -638,13 +638,6 @@ function handleLinkStorageMessage(event){
     set_List();
     return;
   }
-  if(event.data?.type === "HTML-JavaScript-LinkLists.backgroundUpdated"){
-    if(location.protocol !== "file:" && event.origin !== location.origin) return;
-    refreshLoadArrFromStorage();
-    set_List();
-    showAreaB();
-    return;
-  }
   if(event.data?.type === "HTML-JavaScript-LinkLists.reorderAreaB"){
     reorderAreaB();
     return;
@@ -1339,6 +1332,10 @@ async function exportStorageBackup(mode, entries, complete){
       }
     }
   });
+  if(complete){
+    const catalog = readLinkBackgroundCatalog(entries[LINK_BACKGROUNDS_STORAGE_KEY] ?? null);
+    entries[LINK_BACKGROUNDS_STORAGE_KEY] = JSON.stringify(linkBackgroundCatalogEntries(catalog));
+  }
   const {fileName, content} = makeStorageBackupDownload(entries, complete, exportedAt);
   downloadTextFile(fileName, content, "application/json");
 }
@@ -1390,7 +1387,7 @@ function parseStorageBackup(backup){
     }else if(key === LINK_HIDDEN_ICONS_STORAGE_KEY || key === LINK_REGISTERED_ICONS_STORAGE_KEY){
       if(!linkIcons.validIconNames(value)) throw new Error("アイコン設定の形式が正しくありません。");
     }else if(key === LINK_BACKGROUNDS_STORAGE_KEY){
-      if(!validLinkBackgroundNames(value)) throw new Error("背景画像一覧の形式が正しくありません。");
+      if(!validLinkBackgroundCatalog(value)) throw new Error("背景画像一覧の形式が正しくありません。");
     }else if(!Array.isArray(value)){
       throw new Error("表示設定または操作ログの形式が正しくありません。");
     }
