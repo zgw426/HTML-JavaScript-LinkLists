@@ -1,8 +1,9 @@
 function serializeLinkExport(linkData, mode, indentation){
+  const exported = {...linkData, iconNames:linkIcons.collectIconNames([linkData])};
   if(mode === "encrypted" || mode === "plain"){
-    return JSON.stringify(linkData, null, indentation);
+    return JSON.stringify(exported, null, indentation);
   }
-  return JSON.stringify(linkData, (key, value) => {
+  return JSON.stringify(exported, (key, value) => {
     if(key === "accounts" || key === "accountId" || key === "password" || key === "encryptedAccounts"){
       return undefined;
     }

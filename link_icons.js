@@ -24,6 +24,32 @@ const linkIcons = (() => {
     return parseIconNames(storage.getItem(key));
   }
 
+  function collectIconNames(collections){
+    const names = new Set();
+    for(const {list} of collections){
+      for(const item of list){
+        if(!item) continue;
+        const name = iconName(item.icon);
+        if(isIconName(name)) names.add(name);
+      }
+    }
+    return [...names].sort();
+  }
+
+  function collectImportedIconNames(collections){
+    return [...collectIconNames(collections), ...collections.flatMap(data => data.iconNames ?? [])];
+  }
+
+  function mergeRegisteredIcons(raw, names){
+    const registered = parseIconNames(raw);
+    const originalSize = registered.size;
+    const bundled = new Set(iconCatalog.icons);
+    for(const name of names){
+      if(isIconName(name) && !bundled.has(name)) registered.add(name);
+    }
+    return registered.size === originalSize ? raw : JSON.stringify([...registered].sort());
+  }
+
   function catalog(collections){
     const names = [...iconCatalog.icons.filter(isIconName), ...readIconNames(LINK_REGISTERED_ICONS_STORAGE_KEY)];
     const counts = new Map(names.map(name => [name, 0]));
@@ -294,5 +320,6 @@ const linkIcons = (() => {
     return refresh;
   }
 
-  return {availableIcons, iconName, imagePath, isIconName, validIconNames, initManager, choose};
+  return {availableIcons, collectIconNames, collectImportedIconNames, mergeRegisteredIcons,
+    iconName, imagePath, isIconName, validIconNames, initManager, choose};
 })();

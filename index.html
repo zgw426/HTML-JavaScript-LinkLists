@@ -918,6 +918,8 @@ async function buildJsonImportPlan(importedJsonFiles){
     }
 
     const importedLinkData = JSON.parse(JSON.stringify(jsonData));
+    const iconNames = linkIcons.collectImportedIconNames([importedLinkData]);
+    delete importedLinkData.iconNames;
     const sourceInfoId = normalizeLinkInfoId(importedLinkData["info"]["ID"]);
     const isValidSourceInfoId = isAssignableLinkInfoId(sourceInfoId);
     const registeredLinkData = isValidSourceInfoId ? stagedLinkDataByInfoId.get(sourceInfoId) : null;
@@ -928,7 +930,7 @@ async function buildJsonImportPlan(importedJsonFiles){
       reservedInfoIds.add(sourceInfoId);
       importPlan.push({
         "fileName": importedFile["fileName"], "kind": "link", "mode": "new",
-        "sourceInfoId": sourceInfoId, "targetInfoId": sourceInfoId, "data": importedLinkData
+        "sourceInfoId": sourceInfoId, "targetInfoId": sourceInfoId, "data": importedLinkData, iconNames
       });
       continue;
     }
@@ -957,7 +959,7 @@ async function buildJsonImportPlan(importedJsonFiles){
       reservedInfoIds.add(suggestedInfoId);
       importPlan.push({
         "fileName": importedFile["fileName"], "kind": "link", "mode": "new",
-        "sourceInfoId": sourceInfoId, "targetInfoId": suggestedInfoId, "data": importedLinkData
+        "sourceInfoId": sourceInfoId, "targetInfoId": suggestedInfoId, "data": importedLinkData, iconNames
       });
       continue;
     }
@@ -966,7 +968,7 @@ async function buildJsonImportPlan(importedJsonFiles){
       stagedLinkDataByInfoId.set(sourceInfoId, mergedLinkData);
       importPlan.push({
         "fileName": importedFile["fileName"], "kind": "link", "mode": "merge",
-        "sourceInfoId": sourceInfoId, "targetInfoId": sourceInfoId, "data": mergedLinkData
+        "sourceInfoId": sourceInfoId, "targetInfoId": sourceInfoId, "data": mergedLinkData, iconNames
       });
       continue;
     }
@@ -976,7 +978,7 @@ async function buildJsonImportPlan(importedJsonFiles){
     stagedLinkDataByInfoId.set(sourceInfoId, importedLinkData);
     importPlan.push({
       "fileName": importedFile["fileName"], "kind": "link", "mode": "overwrite",
-      "sourceInfoId": sourceInfoId, "targetInfoId": sourceInfoId, "data": importedLinkData
+      "sourceInfoId": sourceInfoId, "targetInfoId": sourceInfoId, "data": importedLinkData, iconNames
     });
   }
 
@@ -1041,6 +1043,8 @@ function applyJsonImportPlan(importPlan){
   storageBackup.set(AREA_B_VISIBILITY_STORAGE_KEY, storage.getItem(AREA_B_VISIBILITY_STORAGE_KEY));
   storageBackup.set(ENHANCEMENT_STORAGE_KEY, storage.getItem(ENHANCEMENT_STORAGE_KEY));
   storageBackup.set(OPERATION_LOG_STORAGE_KEY, storage.getItem(OPERATION_LOG_STORAGE_KEY));
+  const registeredIconsBefore = storage.getItem(LINK_REGISTERED_ICONS_STORAGE_KEY);
+  storageBackup.set(LINK_REGISTERED_ICONS_STORAGE_KEY, registeredIconsBefore);
 
   for(let planIndex = 0; planIndex < importPlan.length; planIndex++){
     const planItem = importPlan[planIndex];
@@ -1076,6 +1080,9 @@ function applyJsonImportPlan(importPlan){
     saveVisibleLinkIds(Array.from(new Set(previousVisibleLinkIds.concat(newInfoIds))));
     const isFirstLinkImport = previousVisibleLinkIds.length == 0 && newInfoIds.length > 0;
     saveAreaBVisibleLinkIds(isFirstLinkImport ? newInfoIds : previousAreaBVisibleLinkIds);
+    const registeredIcons = linkIcons.mergeRegisteredIcons(registeredIconsBefore,
+      importPlan.flatMap(item => item.iconNames ?? []));
+    if(registeredIcons !== registeredIconsBefore) storage.setItem(LINK_REGISTERED_ICONS_STORAGE_KEY, registeredIcons);
     return importedCount;
   } catch (error) {
     storageBackup.forEach((storedValue, storageKey) => restoreStorageValue(storageKey, storedValue));
@@ -1185,6 +1192,10 @@ function importLinkJsonFiles(files){
         const importedFile = importedJsonFiles[importedFileIndex];
         if(!isValidLinkData(importedFile["jsonData"]) && !isValidEnhancementData(importedFile["jsonData"])){
           throw new Error(importedFile["fileName"] + ": invalid json");
+        }
+        const {iconNames} = importedFile.jsonData;
+        if(iconNames !== undefined && !linkIcons.validIconNames(iconNames)){
+          throw new Error(importedFile.fileName + ": アイコン名の形式が正しくありません。");
         }
       }
 
@@ -1313,7 +1324,9 @@ async function exportStorageBackup(mode, entries, complete){
 }
 
 function makeStorageBackupDownload(entries, complete, exportedAt = new Date().toISOString()){
-  const backup = {format:BACKUP_FORMAT, version:complete ? BACKUP_FORMAT_VERSION : SELECTED_BACKUP_FORMAT_VERSION, exportedAt, entries};
+  const iconNames = linkIcons.collectIconNames(getBackupLinkItems(entries).map(item => item.linkData));
+  const backup = {format:BACKUP_FORMAT, version:complete ? BACKUP_FORMAT_VERSION : SELECTED_BACKUP_FORMAT_VERSION,
+    exportedAt, iconNames, entries};
   const timestamp = exportedAt.slice(0, 19).replace(/:/g, "-");
   const filePrefix = complete ? "LinkLists-backup-" : "LinkLists-selected-links-";
   return {fileName:filePrefix + timestamp + "Z.json", content:JSON.stringify(backup, null, 2)};
@@ -1327,6 +1340,9 @@ function parseStorageBackup(backup){
   if(!backup.entries || typeof backup.entries !== "object" || Array.isArray(backup.entries)){
     throw new Error("バックアップの保存データが見つかりません。");
   }
+  if(backup.iconNames !== undefined && !linkIcons.validIconNames(backup.iconNames)){
+    throw new Error("アイコン名の形式が正しくありません。");
+  }
 
   const allowedKeys = new Set(backup.version === BACKUP_FORMAT_VERSION
     ? getBackupStorageKeys()
@@ -1339,6 +1355,9 @@ function parseStorageBackup(backup){
     if(key.startsWith(LINK_STORAGE_PREFIX)){
       if(!isValidLinkData(value) || makeListKeyFromInfoId(normalizeLinkInfoId(value.info.ID)) !== key.slice(LINK_STORAGE_PREFIX.length)){
         throw new Error("登録リンクの形式が正しくありません。");
+      }
+      if(value.iconNames !== undefined && !linkIcons.validIconNames(value.iconNames)){
+        throw new Error("登録リンクのアイコン名の形式が正しくありません。");
       }
     }else if(key === ENHANCEMENT_STORAGE_KEY){
       if(!isValidEnhancementData(value)){
@@ -1448,7 +1467,10 @@ async function restoreImportedBackup(backup, returnToTools = false){
   if(!confirm(restoreNotice + accountNotice + "\n復元しますか？")){
     return;
   }
-  const sealedLinks = await sealImportedLinks(selected.map(item => item.linkData));
+  const selectedLinks = selected.map(item => item.linkData);
+  const iconNames = linkIcons.collectImportedIconNames(selectedLinks);
+  if(selected.length === items.length) iconNames.push(...(backup.iconNames ?? []));
+  const sealedLinks = await sealImportedLinks(selectedLinks.map(({iconNames, ...data}) => data));
   if(complete){
     selected.forEach(({key}, index) => {
       entries[key] = JSON.stringify(sealedLinks[index]);
@@ -1456,6 +1478,8 @@ async function restoreImportedBackup(backup, returnToTools = false){
   }else{
     entries = mergeSelectedBackupEntries(entries, items, selected, sealedLinks);
   }
+  const registeredIcons = linkIcons.mergeRegisteredIcons(entries[LINK_REGISTERED_ICONS_STORAGE_KEY], iconNames);
+  if(registeredIcons !== undefined) entries[LINK_REGISTERED_ICONS_STORAGE_KEY] = registeredIcons;
   document.getElementById("inputKey").value = "";
   document.getElementById("includeAreaBUnselected").checked = false;
   restoreBackupEntries(entries);
