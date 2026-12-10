@@ -12,6 +12,7 @@ const iconCatalog = {
     "google.png",
     "mng.png",
     "movie.png",
+    "no-image.jpg",
     "program.png",
     "schedule.png",
     "search.png",

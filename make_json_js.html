@@ -1272,6 +1272,7 @@ function set_form_flow(itemDefinitions, listItem){
     }
 
     itemValue = listItem[itemName];
+    if(itemName === "icon") itemValue = linkIcons.iconName(itemValue);
 
     if (typeof itemValue === "undefined"){
       itemValue = "";
@@ -1341,13 +1342,10 @@ async function updateLinkStorageFromForm(button){
         break;
       case "icon":
         currentItem = {...targetList[rowIndex++]};
-        delete currentItem.icon;
         delete currentItem.accounts;
         currentAccounts = [];
         currentAccount = {};
-        if(fieldValue != ""){
-          currentItem[fieldName] = fieldValue;
-        }
+        currentItem.icon = linkIcons.iconName(fieldValue);
         break;
       case "kana":
         currentItem[fieldName] = fieldValue;

@@ -197,7 +197,7 @@ const linkBatchEditor = (() => {
     const options = [...session.collections].map(([key, collection]) =>
       '<option value="' + key + '"' + (key === selectedKey ? ' selected' : collection.deleted ? ' disabled' : '') + '>'
       + html(collectionLabel(collection)) + '</option>').join("");
-    const currentIcon = item.icon || "";
+    const currentIcon = linkIcons.iconName(item.icon);
     const iconSrc = linkIcons.isIconName(currentIcon) ? ' src="' + html(linkIcons.imagePath(currentIcon)) + '"' : " hidden";
     const note = noteValue(item);
     const noteRows = note.split("\n").length + 1;
@@ -207,18 +207,16 @@ const linkBatchEditor = (() => {
         + '<label>Password<input type="password" placeholder="ロック中"></label>'
         + '<label>アカウントの説明<input type="text" placeholder="ロック中"></label></fieldset>'
       : "";
-    return '<article class="div_f1 link_batch_card" data-edit-card="' + index + '" data-link-anchor="' + anchor + '">'
-      + '<div class="link_batch_card_actions"><span data-delete-status hidden>削除予定</span>'
-      + '<button type="button" data-edit-action="delete">削除</button></div>'
-      + '<fieldset class="link_batch_fields">'
-      + '<div class="link_batch_heading">'
+    return '<article class="link_batch_card" data-edit-card="' + index + '" data-link-anchor="' + anchor + '">'
       + '<div class="link_batch_icon"><img data-edit-icon alt=""' + iconSrc + '>'
       + '<div class="link_batch_icon_control"><input type="hidden" data-field="icon" value="' + html(currentIcon) + '">'
       + '<button type="button" data-edit-action="choose-icon">アイコンを選択</button>'
       + '<small data-edit-icon-name>' + html(currentIcon) + '</small></div></div>'
+      + '<div class="link_batch_content">'
+      + '<fieldset class="link_batch_fields">'
       + '<div class="link_batch_identity"><div data-scroll-part="title">'
       + field("kana", "よみ", item.kana) + field("Name", "リンク名", item.Name) + '</div>'
-      + '<div data-scroll-part="url">' + field("URL", "URL", item.URL) + '</div></div></div>'
+      + '<div data-scroll-part="url">' + field("URL", "URL", item.URL) + '</div></div>'
       + '<div data-scroll-part="accounts"><button type="button" data-edit-action="open-accounts">'
       + (item.encryptedAccounts ? "アカウント情報のロックを解除" : "アカウントを編集") + '</button>'
       + '<div data-edit-accounts>' + lockedAccountFields + '</div></div>'
@@ -227,7 +225,10 @@ const linkBatchEditor = (() => {
       + '<p data-link-collection-removed' + (session.collections.get(selectedKey)?.deleted ? '' : ' hidden')
       + '>このリンク集は削除予定です。リンクを残すには所属先を変更してください。</p>'
       + '<div class="link_batch_tags" data-scroll-part="tags">' + renderTags(tags) + '</div>'
-      + '</fieldset><p class="link_batch_error" role="status"></p></article>';
+      + '</fieldset><p class="link_batch_error" role="status"></p>'
+      + '<div class="link_batch_card_actions"><span data-delete-status hidden>削除予定</span>'
+      + '<button type="button" data-edit-action="delete" aria-label="リンクを削除" title="リンクを削除">'
+      + '<img src="icon/z_garbage_can.png" alt=""><span hidden>元に戻す</span></button></div></div></article>';
   }
 
   function addAccount(record, account = {}){
@@ -323,7 +324,8 @@ const linkBatchEditor = (() => {
     return record.source && fields.collection.value === record.source.listKey
       && JSON.stringify(record.tags) === JSON.stringify(record.item.category || [])
       && fields.note.value === noteValue(record.item)
-      && ["Name", "kana", "URL", "icon"].every(key => fields[key].value === (record.item[key] || ""));
+      && fields.icon.value === linkIcons.iconName(record.item.icon)
+      && ["Name", "kana", "URL"].every(key => fields[key].value === (record.item[key] || ""));
   }
 
   function hasChanges(){
@@ -352,8 +354,7 @@ const linkBatchEditor = (() => {
       if(values[key] !== (record.item[key] || "") || !record.source) item[key] = values[key].trim();
     }
     if(values.note !== noteValue(record.item) || !record.source) item.note = values.note;
-    if(values.icon) item.icon = values.icon;
-    else delete item.icon;
+    item.icon = linkIcons.iconName(values.icon);
     if(accountEdits !== null){
       delete item.encryptedAccounts;
       delete item.accountId;
@@ -735,11 +736,16 @@ const linkBatchEditor = (() => {
       record.deleted = !record.deleted;
       card.classList.toggle("pending_delete", record.deleted);
       card.querySelector(".link_batch_fields").disabled = record.deleted;
+      card.querySelector('[data-edit-action="choose-icon"]').disabled = record.deleted;
       card.querySelector("[data-delete-status]").hidden = !record.deleted;
       for(const revealed of card.querySelectorAll('[data-edit-action="show-password"][aria-pressed="true"]')){
         togglePassword(revealed);
       }
-      button.textContent = record.deleted ? "元に戻す" : "削除";
+      const label = record.deleted ? "元に戻す" : "リンクを削除";
+      button.querySelector("img").hidden = record.deleted;
+      button.querySelector("span").hidden = !record.deleted;
+      button.setAttribute("aria-label", label);
+      button.title = label;
     }else if(action === "open-accounts"){
       openAccounts(record, button);
     }else if(action === "add-account"){

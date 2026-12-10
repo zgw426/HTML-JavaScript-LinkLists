@@ -3,11 +3,13 @@ const LINK_REGISTERED_ICONS_STORAGE_KEY = "HTML-JavaScript-LinkLists.registeredI
 
 const linkIcons = (() => {
   const backupFormat = "HTML-JavaScript-LinkLists.icons";
+  const defaultIcon = "no-image.jpg";
   const isIconName = name => typeof name === "string" && name === name.trim()
     && !/[<>:"/\\|?*\u0000-\u001f\u007f]/.test(name)
     && /.+\.(?:apng|avif|bmp|gif|ico|jpe?g|png|svg|webp)$/i.test(name);
   const validIconNames = icons => Array.isArray(icons) && icons.every(isIconName);
   const imagePath = name => "icon/" + encodeURIComponent(name);
+  const iconName = name => typeof name === "string" && name.trim() ? name : defaultIcon;
 
   function parseIconNames(raw){
     try {
@@ -27,7 +29,8 @@ const linkIcons = (() => {
     const counts = new Map(names.map(name => [name, 0]));
     for(const {list} of collections){
       for(const item of list){
-        const icon = item?.icon;
+        if(!item) continue;
+        const icon = iconName(item.icon);
         if(isIconName(icon)) counts.set(icon, (counts.get(icon) || 0) + 1);
       }
     }
@@ -56,7 +59,7 @@ const linkIcons = (() => {
         <label>ファイル名で検索<input type="search" data-icon-picker-query autofocus></label>
         <p data-icon-picker-status role="status"></p>
         <div class="link_icon_choices" role="group" aria-label="アイコンの候補"></div>
-        <button type="button" data-icon-clear>アイコンなし</button>
+        <button type="button" data-icon-clear>既定のアイコンに戻す</button>
       </div>`;
     const input = dialog.querySelector("[data-icon-picker-query]");
     const choicesArea = dialog.querySelector(".link_icon_choices");
@@ -94,7 +97,7 @@ const linkIcons = (() => {
     }
 
     input.addEventListener("input", render);
-    dialog.querySelector("[data-icon-clear]").addEventListener("click", () => select(""));
+    dialog.querySelector("[data-icon-clear]").addEventListener("click", () => select(defaultIcon));
     render();
     await openLinkPicker(dialog);
     return selection;
@@ -291,5 +294,5 @@ const linkIcons = (() => {
     return refresh;
   }
 
-  return {availableIcons, imagePath, isIconName, validIconNames, initManager, choose};
+  return {availableIcons, iconName, imagePath, isIconName, validIconNames, initManager, choose};
 })();
