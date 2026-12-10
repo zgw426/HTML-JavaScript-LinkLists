@@ -215,7 +215,7 @@ const linkBatchEditor = (() => {
       + '<div data-scroll-part="accounts"><button type="button" data-edit-action="open-accounts">アカウントを編集</button>'
       + '<div data-edit-accounts></div></div>'
       + '<label>メモ<textarea rows="' + noteRows + '" data-field="note" data-scroll-part="note">\n' + html(note) + '</textarea></label>'
-      + '<label>所属するリンク集<select data-field="collection"><option value="">選択してください</option>' + options + '</select></label>'
+      + '<label class="link_batch_inline_field">所属するリンク集<select data-field="collection"><option value="">選択してください</option>' + options + '</select></label>'
       + '<p data-link-collection-removed' + (session.collections.get(selectedKey)?.deleted ? '' : ' hidden')
       + '>このリンク集は削除予定です。リンクを残すには所属先を変更してください。</p>'
       + '<div class="link_batch_tags" data-scroll-part="tags">' + renderTags(tags) + '</div>'
