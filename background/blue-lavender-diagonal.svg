@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="288" height="144" viewBox="0 0 288 144">
+  <defs>
+    <linearGradient id="background-tint" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#f3f8fb"/>
+      <stop offset="12%" stop-color="#f3f8fb"/>
+      <stop offset="44%" stop-color="#f7f3fa"/>
+      <stop offset="56%" stop-color="#f7f3fa"/>
+      <stop offset="88%" stop-color="#f3f8fb"/>
+      <stop offset="100%" stop-color="#f3f8fb"/>
+    </linearGradient>
+    <pattern id="diagonal-lines" width="24" height="24" patternUnits="userSpaceOnUse">
+      <path d="M-1 1L1-1 M-1 25L25-1 M23 25L25 23" fill="none" stroke="#e4e5ef" stroke-width="1"/>
+    </pattern>
+  </defs>
+  <rect width="288" height="144" fill="url(#background-tint)"/>
+  <rect width="288" height="144" fill="url(#diagonal-lines)"/>
+</svg>

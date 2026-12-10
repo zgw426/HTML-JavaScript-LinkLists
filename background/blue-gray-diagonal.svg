@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="288" height="144" viewBox="0 0 288 144">
+  <defs>
+    <pattern id="diagonal-lines" width="24" height="24" patternUnits="userSpaceOnUse">
+      <path d="M-1 1L1-1 M-1 25L25-1 M23 25L25 23" fill="none" stroke="#e2e9ef" stroke-width="1"/>
+    </pattern>
+  </defs>
+  <rect width="288" height="144" fill="#f5f8fa"/>
+  <rect width="288" height="144" fill="url(#diagonal-lines)"/>
+</svg>

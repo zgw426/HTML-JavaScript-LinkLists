@@ -1308,9 +1308,8 @@ async function updateLinkStorageFromForm(button){
   const reassigned = listKey !== currentListKey;
   const linkData = {
     "info": {
-      "Title": targetInfo["Title"],
-      "ID": reassigned ? Number(listKey.slice(4)) : normalizeLinkInfoId(targetInfo["ID"]),
-      "NOTE": targetInfo["NOTE"]
+      ...targetInfo,
+      "ID": reassigned ? Number(listKey.slice(4)) : normalizeLinkInfoId(targetInfo["ID"])
     },
     "list": []
   };

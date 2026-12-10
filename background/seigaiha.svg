@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="288" height="144" viewBox="0 0 288 144">
+  <defs>
+    <g id="wave">
+      <path d="M-12 0A12 12 0 0 1 12 0Z" fill="#faf8f4"/>
+      <path d="M-12 0A12 12 0 0 1 12 0 M-9 0A9 9 0 0 1 9 0 M-6 0A6 6 0 0 1 6 0 M-3 0A3 3 0 0 1 3 0"
+        fill="none" stroke="#ece8df" stroke-width="0.75"/>
+    </g>
+    <pattern id="waves" width="24" height="16" patternUnits="userSpaceOnUse">
+      <use href="#wave" x="0" y="0"/>
+      <use href="#wave" x="24" y="0"/>
+      <use href="#wave" x="-12" y="8"/>
+      <use href="#wave" x="12" y="8"/>
+      <use href="#wave" x="36" y="8"/>
+      <use href="#wave" x="0" y="16"/>
+      <use href="#wave" x="24" y="16"/>
+      <use href="#wave" x="-12" y="24"/>
+      <use href="#wave" x="12" y="24"/>
+      <use href="#wave" x="36" y="24"/>
+    </pattern>
+  </defs>
+  <rect width="288" height="144" fill="#faf8f4"/>
+  <rect width="288" height="144" fill="url(#waves)"/>
+</svg>

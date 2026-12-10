@@ -12,6 +12,51 @@ const linkBatchEditor = (() => {
   const field = (name, label, value) =>
     '<label>' + label + '<input type="text" data-field="' + name + '" value="' + html(value) + '"></label>';
   const cardAnchor = ({listKey, index}) => listKey + ":" + index;
+  const backgrounds = new Map([
+    ["", "背景なし"],
+    ["blue-gray-diagonal.svg", "青灰色の斜線"],
+    ["sage-gray-diagonal.svg", "緑灰色の斜線"],
+    ["blue-lavender-diagonal.svg", "水色と薄紫の斜線"],
+    ["seigaiha.svg", "青海波"],
+    ["shippo.svg", "七宝"]
+  ]);
+  const backgroundName = name => backgrounds.has(name) ? name : "";
+  const backgroundPath = name => "background/" + name;
+  const backgroundUrl = name => backgroundName(name) ? "url(" + backgroundPath(name) + ")" : "";
+  const backgroundStyle = name => {
+    const url = backgroundUrl(name);
+    return url ? ' style="--collection-background:' + url + '"' : "";
+  };
+  const collectionBackground = collection => backgroundName(collection?.background ?? collection?.data.info.background);
+
+  async function chooseBackground(current){
+    const dialog = document.createElement("dialog");
+    dialog.className = "link_picker_dialog link_background_dialog";
+    dialog.setAttribute("aria-labelledby", "link-background-picker-title");
+    dialog.innerHTML = `
+      <div class="link_picker_content">
+        <div class="link_picker_heading">
+          <h3 id="link-background-picker-title">背景を選択</h3>
+          <button type="button" data-picker-close aria-label="背景選択を閉じる" title="閉じる">×</button>
+        </div>
+        <div class="link_icon_choices link_background_choices" role="group" aria-label="背景の候補">
+          ${[...backgrounds].map(([name, label]) => `
+            <button type="button" data-background-choice="${name}" aria-pressed="${name === current}" ${name === current ? "autofocus" : ""}>
+              ${name ? `<img src="${backgroundPath(name)}" alt="">` : '<span class="link_background_blank" aria-hidden="true"></span>'}
+              <span>${label}</span>
+            </button>`).join("")}
+        </div>
+      </div>`;
+    let selection = null;
+    dialog.querySelector(".link_background_choices").addEventListener("click", event => {
+      const button = event.target.closest("[data-background-choice]");
+      if(!button) return;
+      selection = button.dataset.backgroundChoice;
+      dialog.close();
+    });
+    await openLinkPicker(dialog);
+    return selection;
+  }
 
   function captureScroll(){
     const scrollTop = area.scrollTop;
@@ -130,7 +175,8 @@ const linkBatchEditor = (() => {
     const collection = session.collections.get(row.dataset.editCollection);
     collection.fields = {
       Title:row.querySelector('[data-collection-field="Title"]'),
-      NOTE:row.querySelector('[data-collection-field="NOTE"]')
+      NOTE:row.querySelector('[data-collection-field="NOTE"]'),
+      backgroundButton:row.querySelector('[data-collection-action="choose-background"]')
     };
     return collection;
   }
@@ -140,13 +186,16 @@ const linkBatchEditor = (() => {
   }
 
   function renderCollection(listKey, info, checkbox = ""){
-    return '<div class="div_f1 link_batch_collection" data-edit-collection="' + listKey + '">'
+    const background = collectionBackground(session.collections.get(listKey));
+    return '<div class="div_f1 link_batch_collection" data-edit-collection="' + listKey + '"' + backgroundStyle(background) + '>'
       + '<span class="link_collection_drag" data-collection-drag draggable="true" title="ドラッグして並べ替え">⠿</span>'
       + checkbox
       + '<button type="button" data-collection-action="delete">リンク集を削除</button>'
       + '<span data-collection-delete-status hidden> 削除予定</span>'
       + '<label>タイトル<input type="text" data-collection-field="Title" value="' + html(info.Title) + '"></label>'
-      + '<label>サブタイトル<input type="text" data-collection-field="NOTE" value="' + html(info.NOTE) + '"></label></div>';
+      + '<label>サブタイトル<input type="text" data-collection-field="NOTE" value="' + html(info.NOTE) + '"></label>'
+      + '<div class="link_collection_background"><button type="button" data-collection-action="choose-background">背景を選択</button>'
+      + '<span data-collection-background-name>' + backgrounds.get(background) + '</span></div></div>';
   }
 
   function collectionValues({data:{info}, fields}){
@@ -160,8 +209,9 @@ const linkBatchEditor = (() => {
 
   function collectionChanged(collection){
     const {Title, NOTE} = collectionValues(collection);
-    return !!collection.fields && (Title !== String(collection.data.info.Title ?? "")
-      || NOTE !== String(collection.data.info.NOTE ?? ""));
+    const {info} = collection.data;
+    return !!collection.fields && (Title !== String(info.Title ?? "") || NOTE !== String(info.NOTE ?? "")
+      || collectionBackground(collection) !== backgroundName(info.background));
   }
 
   function availableCollectionKey(){
@@ -207,7 +257,8 @@ const linkBatchEditor = (() => {
         + '<label>Password<input type="password" placeholder="ロック中"></label>'
         + '<label>アカウントの説明<input type="text" placeholder="ロック中"></label></fieldset>'
       : "";
-    return '<article class="link_batch_card" data-edit-card="' + index + '" data-link-anchor="' + anchor + '">'
+    const background = collectionBackground(session.collections.get(selectedKey));
+    return '<article class="link_batch_card" data-edit-card="' + index + '" data-link-anchor="' + anchor + '"' + backgroundStyle(background) + '>'
       + '<div class="link_batch_icon"><img data-edit-icon alt=""' + iconSrc + '>'
       + '<div class="link_batch_icon_control"><input type="hidden" data-field="icon" value="' + html(currentIcon) + '">'
       + '<button type="button" data-edit-action="choose-icon">アイコンを選択</button>'
@@ -386,7 +437,11 @@ const linkBatchEditor = (() => {
         collection.fields.Title.focus();
         throw new Error("リンク集のタイトルを入力してください。");
       }
-      changeFor(listKey).info = {...collection.data.info, Title:Title.trim(), NOTE};
+      const info = {...collection.data.info, Title:Title.trim(), NOTE};
+      const background = collectionBackground(collection);
+      if(background) info.background = background;
+      else delete info.background;
+      changeFor(listKey).info = info;
     }
 
     for(const record of session.cards){
@@ -621,19 +676,21 @@ const linkBatchEditor = (() => {
     }
   }
 
-  function updateCollectionHint(select){
-    const hint = select.closest("[data-edit-card]").querySelector("[data-link-collection-removed]");
-    hint.hidden = !session.collections.get(select.value)?.deleted;
+  function updateCardCollection(select){
+    const card = select.closest("[data-edit-card]");
+    const collection = session.collections.get(select.value);
+    card.querySelector("[data-link-collection-removed]").hidden = !collection?.deleted;
+    card.style.setProperty("--collection-background", backgroundUrl(collectionBackground(collection)));
   }
 
   function updateCollectionChoices(key){
     for(const select of area.querySelectorAll('select[data-field="collection"]')){
       updateCollectionChoice(select, key);
-      updateCollectionHint(select);
+      updateCardCollection(select);
     }
   }
 
-  function handleCollectionAction(event){
+  async function handleCollectionAction(event){
     const button = event.target.closest("button[data-collection-action]");
     if(!button || !session || session.saving) return;
     if(button.dataset.collectionAction === "add"){
@@ -652,8 +709,20 @@ const linkBatchEditor = (() => {
     const row = button.closest("[data-edit-collection]");
     const key = row.dataset.editCollection;
     const collection = session.collections.get(key);
+    if(button.dataset.collectionAction === "choose-background"){
+      const current = session;
+      const background = await chooseBackground(collectionBackground(collection));
+      if(session !== current || background === null || collection.deleted || session.saving) return;
+      collection.background = background;
+      row.style.setProperty("--collection-background", backgroundUrl(background));
+      row.querySelector("[data-collection-background-name]").textContent = backgrounds.get(background);
+      for(const select of area.querySelectorAll('select[data-field="collection"]')){
+        if(select.value === key) updateCardCollection(select);
+      }
+      return;
+    }
     collection.deleted = !collection.deleted;
-    collection.fields.Title.disabled = collection.fields.NOTE.disabled = collection.deleted;
+    for(const field of Object.values(collection.fields)) field.disabled = collection.deleted;
     row.querySelector("[data-collection-drag]").draggable = !collection.deleted;
     row.classList.toggle("pending_delete", collection.deleted);
     row.querySelector("[data-collection-delete-status]").hidden = !collection.deleted;
@@ -804,7 +873,7 @@ const linkBatchEditor = (() => {
     sidebar.addEventListener("dragend", endCollectionDrag);
     area.addEventListener("click", handleAction);
     area.addEventListener("change", event => {
-      if(event.target.dataset.field === "collection") updateCollectionHint(event.target);
+      if(event.target.dataset.field === "collection") updateCardCollection(event.target);
     });
     window.addEventListener("beforeunload", event => {
       if(session && (session.saving || hasChanges())){
@@ -814,5 +883,5 @@ const linkBatchEditor = (() => {
     });
   }
 
-  return {init, active:() => !!session, mounted:() => !!session?.mounted, renderToolbar, renderCard, renderCollection, renderCollectionToolbar, mount, cardAnchor};
+  return {init, active:() => !!session, mounted:() => !!session?.mounted, renderToolbar, renderCard, renderCollection, renderCollectionToolbar, mount, cardAnchor, backgroundStyle};
 })();

@@ -1545,7 +1545,7 @@ function set_List(){
       const title = data.info.Title || "（Title未設定）";
       const {listKey} = linkCollectionSources.get(data);
       for(const [index, linkItem] of data.list.entries()){
-        linkSources.set(linkItem, {title, listKey, index});
+        linkSources.set(linkItem, {title, listKey, index, background:data.info.background});
         list.push(linkItem);
       }
       listinfo = listinfo.concat(load_arr[lp]["info"]);
@@ -1810,7 +1810,8 @@ div.areaA form {
     color: #222;
     cursor: pointer;
 }
-.link_icon_choices button.current_icon {
+.link_icon_choices button.current_icon,
+.link_background_choices button[aria-pressed="true"] {
     border-color: #1768bb;
     background: #e8f1fd;
 }
@@ -1830,6 +1831,26 @@ div.areaA form {
 .link_icon_dialog [data-icon-clear] {
     align-self: flex-start;
 }
+.link_background_dialog {
+    width: min(44rem, calc(100vw - 24px));
+    height: auto;
+    max-height: calc(100dvh - 24px);
+}
+.link_background_choices {
+    flex-basis: auto;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+    max-height: calc(100dvh - 7rem);
+}
+.link_background_choices img,
+.link_background_choices .link_background_blank {
+    display: block;
+    box-sizing: border-box;
+    width: 100%;
+    height: auto;
+    aspect-ratio: 2 / 1;
+    border: 1px solid #ccc;
+    background: #fff;
+}
 .areaA_main_controls[inert],
 #areaC[inert] {
     opacity: .65;
@@ -1844,6 +1865,12 @@ div.areaA form {
     display: block;
     box-sizing: border-box;
     width: 100%;
+}
+.link_collection_background {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px;
 }
 .link_batch_collection.pending_delete label {
     opacity: .55;
@@ -1930,6 +1957,7 @@ div.area100 {
     margin-right : 5px;
     text-align : left;
     background-color : #ffffff;
+    background-image : var(--collection-background, none);
     cursor : pointer;
     border : solid 1px;
     float : none;
@@ -1997,6 +2025,7 @@ div.area100 {
     padding: 6px;
     border: 1px solid #777;
     background: #fff;
+    background-image: linear-gradient(#ffffff59, #ffffff59), var(--collection-background);
 }
 .link_card_icon,
 .link_batch_icon {
@@ -2270,7 +2299,7 @@ function showAreaB()
         const checkbox = "<input type='checkbox' name='areaB1' value='" + escapeHtml(linkInfoId) + "' " + checkedAttr;
         const row = editing
           ? linkBatchEditor.renderCollection(linkCollectionSources.get(data).listKey, linkInfo, checkbox + " disabled aria-label='リンク集の表示'>")
-          : "<label class='div_f1'>" + checkbox + " onclick='selectEventFlowB(this.name, this.value, this.checked)'>"
+          : "<label class='div_f1'" + linkBatchEditor.backgroundStyle(linkInfo.background) + ">" + checkbox + " onclick='selectEventFlowB(this.name, this.value, this.checked)'>"
             + escapeImportHtml(linkInfo.Title || "Title未設定") + "<BR />　<small>"
             + escapeImportHtml(linkInfo.NOTE || "") + "</small></label>";
         const group = startupIds.has(linkInfoId) ? groups.selected : groups.unselected;
@@ -2637,7 +2666,8 @@ function showAreaD()
         continue;
       }
       const linkItem = list[lp0];
-      wStr += "<div class='link_card' data-link-anchor='" + linkBatchEditor.cardAnchor(source) + "'>";
+      wStr += "<div class='link_card' data-link-anchor='" + linkBatchEditor.cardAnchor(source) + "'"
+        + linkBatchEditor.backgroundStyle(source.background) + ">";
       const linkUrl = String(linkItem.URL || "").replace(/&amp;/g, "&").trim().replace(/[\t\r\n]/g, "");
       const safeUrl = /^(?:javascript|vbscript|data):/i.test(linkUrl) ? "#" : linkUrl;
       const title = escapeHtml(linkItem.Name);
