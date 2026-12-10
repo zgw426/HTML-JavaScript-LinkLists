@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="288" height="144" viewBox="0 0 288 144">
+  <defs>
+    <path id="stitch" d="M-1.35-1.35 1.35 1.35 M1.35-1.35-1.35 1.35"
+      fill="none" stroke-width="0.75" stroke-linecap="round"/>
+    <g id="blossom" stroke="#dbbfc4">
+      <use href="#stitch" x="-4" y="0"/>
+      <use href="#stitch" x="0" y="-4"/>
+      <use href="#stitch" x="4" y="0"/>
+      <use href="#stitch" x="0" y="4"/>
+      <use href="#stitch" stroke="#d8c8a9"/>
+      <use href="#stitch" x="-4" y="8" stroke="#cbd5c7"/>
+      <use href="#stitch" x="4" y="8" stroke="#cbd5c7"/>
+    </g>
+    <pattern id="stitched-flowers" width="72" height="48" patternUnits="userSpaceOnUse">
+      <use href="#blossom" x="18" y="10"/>
+      <use href="#blossom" x="54" y="34"/>
+    </pattern>
+  </defs>
+  <rect width="288" height="144" fill="#faf8f3"/>
+  <rect width="288" height="144" fill="url(#stitched-flowers)"/>
+</svg>

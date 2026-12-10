@@ -12,9 +12,8 @@ const linkBatchEditor = (() => {
   const field = (name, label, value) =>
     '<label>' + label + '<input type="text" data-field="' + name + '" value="' + html(value) + '"></label>';
   const cardAnchor = ({listKey, index}) => listKey + ":" + index;
-  const backgroundName = name => linkBackgroundChoices.has(name) ? name : "";
-  const backgroundPath = name => "background/" + name;
-  const backgroundUrl = name => backgroundName(name) ? "url(" + backgroundPath(name) + ")" : "";
+  const backgroundName = name => isLinkBackgroundName(name) ? name : "";
+  const backgroundUrl = name => backgroundName(name) ? "url(" + linkBackgroundPath(name) + ")" : "";
   const backgroundStyle = name => {
     const url = backgroundUrl(name);
     return url ? ' style="--collection-background:' + url + '"' : "";
@@ -183,7 +182,7 @@ const linkBatchEditor = (() => {
       + '<label>タイトル<input type="text" data-collection-field="Title" value="' + html(info.Title) + '"></label>'
       + '<label>サブタイトル<input type="text" data-collection-field="NOTE" value="' + html(info.NOTE) + '"></label>'
       + '<div class="link_collection_background"><button type="button" data-collection-action="choose-background">背景を選択</button>'
-      + '<span data-collection-background-name>' + linkBackgroundChoices.get(background) + '</span></div></div>';
+      + '<span data-collection-background-name>' + html(linkBackgroundLabel(background)) + '</span></div></div>';
   }
 
   function collectionValues({data:{info}, fields}){
@@ -427,6 +426,10 @@ const linkBatchEditor = (() => {
       }
       const info = {...collection.data.info, Title:Title.trim(), NOTE};
       const background = collectionBackground(collection);
+      if(background && background !== collection.data.info.background && !readLinkBackgroundNames().has(background)){
+        collection.fields.backgroundButton.focus();
+        throw new Error("選択した背景画像の登録が削除されました。別の背景を選択してください。");
+      }
       if(background) info.background = background;
       else delete info.background;
       changeFor(listKey).info = info;
@@ -703,7 +706,7 @@ const linkBatchEditor = (() => {
       if(session !== current || background === null || collection.deleted || session.saving) return;
       collection.background = background;
       row.style.setProperty("--collection-background", backgroundUrl(background));
-      row.querySelector("[data-collection-background-name]").textContent = linkBackgroundChoices.get(background);
+      row.querySelector("[data-collection-background-name]").textContent = linkBackgroundLabel(background);
       for(const select of area.querySelectorAll('select[data-field="collection"]')){
         if(select.value === key) updateCardCollection(select);
       }

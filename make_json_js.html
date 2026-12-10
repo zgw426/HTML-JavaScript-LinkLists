@@ -217,6 +217,11 @@
       height: 42px;
       object-fit: contain;
     }
+    .background_manager_grid img {
+      width: 100%;
+      height: auto;
+      aspect-ratio: 2 / 1;
+    }
     #icons_panel [data-icon-register],
     .icon_manager_transfer {
       display: flex;
@@ -283,12 +288,28 @@
   <ul class="icon_manager_grid" data-icon-results></ul>
 </section>
 <section id="backgrounds_panel" class="editor_tab_panel" role="tabpanel" aria-labelledby="backgrounds_tab" hidden>
-  <label>リンク集 <select data-background-collection></select></label>
-  <form>
-    <div class="link_background_choices" data-background-results role="group" aria-label="背景の候補"></div>
-    <button type="submit" disabled>反映</button>
+  <label>ファイル名で検索 <input type="search" data-background-query></label>
+  <form class="icon_manager_transfer" data-background-register>
+    <label>SVGファイル名 <input type="text" name="backgroundFilename" placeholder="example.svg" required spellcheck="false"></label>
+    <button type="submit">登録</button>
   </form>
-  <p data-background-message role="status"></p>
+  <div class="icon_manager_transfer">
+    <button type="button" data-background-export>JSON出力</button>
+    <button type="button" data-background-import>JSON取込</button>
+    <input type="file" data-background-import-file accept=".json,application/json" hidden>
+  </div>
+  <p>SVGファイルはアプリの <code>background</code> フォルダに置いてください。</p>
+  <p data-background-catalog-message role="status"></p>
+  <ul class="icon_manager_grid background_manager_grid" data-background-catalog></ul>
+  <details data-background-assignment>
+    <summary>リンク集に背景を設定</summary>
+    <label>リンク集 <select data-background-collection></select></label>
+    <form>
+      <div class="link_background_choices" data-background-results role="group" aria-label="背景の候補"></div>
+      <button type="submit" disabled>反映</button>
+    </form>
+    <p data-background-message role="status"></p>
+  </details>
 </section>
 <section id="tools_panel" class="editor_tab_panel" role="tabpanel" aria-labelledby="tools_tab" hidden>
   <section>
@@ -354,7 +375,10 @@ function showEditorTab(tabName){
   }
   if(tabName === "tags") tagManager.refresh();
   if(tabName === "icons") refreshIconManager();
-  if(tabName === "backgrounds") refreshBackgroundManager();
+  if(tabName === "backgrounds"){
+    refreshBackgroundCatalog();
+    refreshBackgroundAssignment();
+  }
   if(tabName === "tools"){
     refreshBrowserTrustStatus();
     document.getElementById("link_preview_hosts").value = linkPreview.getAllowedHosts().join("\n");
@@ -362,7 +386,7 @@ function showEditorTab(tabName){
   }
 }
 
-function initBackgroundManager(panel){
+function initBackgroundAssignment(panel){
   const select = panel.querySelector("[data-background-collection]");
   const form = panel.querySelector("form");
   const choices = panel.querySelector("[data-background-results]");
@@ -390,7 +414,7 @@ function initBackgroundManager(panel){
     form.hidden = !snapshot;
     apply.disabled = true;
     const background = snapshot?.data.info.background;
-    saved = selected = linkBackgroundChoices.has(background) ? background : "";
+    saved = selected = isLinkBackgroundName(background) ? background : "";
     choices.innerHTML = snapshot ? renderLinkBackgroundChoices(saved) : "";
     message.textContent = snapshot ? "" : "設定できるリンク集がありません。";
   }
@@ -406,7 +430,12 @@ function initBackgroundManager(panel){
   });
   form.addEventListener("submit", event => {
     event.preventDefault();
-    if(!snapshot || selected === saved || !linkBackgroundChoices.has(selected)) return;
+    if(!snapshot || selected === saved) return;
+    if(selected && !readLinkBackgroundNames().has(selected)){
+      showSelection();
+      message.textContent = "この背景画像は登録されていません。";
+      return;
+    }
     const {key, before, data} = snapshot;
     const info = {...data.info};
     if(selected) info.background = selected;
@@ -423,6 +452,7 @@ function initBackgroundManager(panel){
     saved = selected;
     apply.disabled = true;
     message.textContent = "背景を保存しました。";
+    refreshBackgroundCatalog();
     if(parent !== window){
       parent.postMessage({type:"HTML-JavaScript-LinkLists.backgroundUpdated"}, location.protocol === "file:" ? "*" : location.origin);
     }
@@ -1638,7 +1668,9 @@ set_init();  // 初期値設定
 renderLinkStorageControls();
 tagManager.init();
 const refreshIconManager = linkIcons.initManager(document.getElementById("icons_panel"));
-const refreshBackgroundManager = initBackgroundManager(document.getElementById("backgrounds_panel"));
+const backgroundPanel = document.getElementById("backgrounds_panel");
+const refreshBackgroundAssignment = initBackgroundAssignment(backgroundPanel.querySelector("[data-background-assignment]"));
+const refreshBackgroundCatalog = initLinkBackgroundCatalog(backgroundPanel, refreshBackgroundAssignment);
 showEditorTab(location.hash === "#tools" ? "tools" : "settings");
 
 </script>

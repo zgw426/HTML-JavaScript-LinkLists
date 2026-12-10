@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="288" height="144" viewBox="0 0 288 144">
+  <defs>
+    <path id="stitch" d="M-1.4-1.4 1.4 1.4 M1.4-1.4-1.4 1.4"
+      fill="none" stroke-width="0.8" stroke-linecap="round"/>
+    <g id="bird">
+      <use href="#stitch" x="8" y="-8"/>
+      <use href="#stitch" x="-12" y="-4"/>
+      <use href="#stitch" x="-8" y="-4"/>
+      <use href="#stitch" x="4" y="-4"/>
+      <use href="#stitch" x="8" y="-4" stroke="#aab5be"/>
+      <use href="#stitch" x="12" y="-4" stroke="#d4c3a7"/>
+      <use href="#stitch" x="-8" y="0"/>
+      <use href="#stitch" x="-4" y="0"/>
+      <use href="#stitch" x="0" y="0"/>
+      <use href="#stitch" x="4" y="0"/>
+      <use href="#stitch" x="8" y="0"/>
+      <use href="#stitch" x="-4" y="4"/>
+      <use href="#stitch" x="0" y="4"/>
+      <use href="#stitch" x="4" y="4"/>
+      <use href="#stitch" x="0" y="8" stroke="#d4c3a7"/>
+    </g>
+    <pattern id="embroidered-birds" width="72" height="48" patternUnits="userSpaceOnUse">
+      <use href="#bird" transform="translate(18 12)" stroke="#bfcfdb"/>
+      <use href="#bird" transform="translate(54 36) scale(-1 1)" stroke="#c7d4c6"/>
+    </pattern>
+  </defs>
+  <rect width="288" height="144" fill="#faf9f5"/>
+  <rect width="288" height="144" fill="url(#embroidered-birds)"/>
+</svg>

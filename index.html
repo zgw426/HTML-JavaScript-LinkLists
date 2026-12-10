@@ -676,7 +676,7 @@ function appendImportedNote(registeredNote, importedNote){
 function mergeLinkData(registeredLinkData, importedLinkData, duplicateStrategy){
   const info = {...registeredLinkData.info};
   const {background} = importedLinkData.info;
-  if(linkBackgroundChoices.has(background)) info.background = background;
+  if(background === "" || isLinkBackgroundName(background)) info.background = background;
   const mergedLinkData = {
     "info": info,
     "list": []
@@ -1057,6 +1057,8 @@ function applyJsonImportPlan(importPlan){
   storageBackup.set(OPERATION_LOG_STORAGE_KEY, storage.getItem(OPERATION_LOG_STORAGE_KEY));
   const registeredIconsBefore = storage.getItem(LINK_REGISTERED_ICONS_STORAGE_KEY);
   storageBackup.set(LINK_REGISTERED_ICONS_STORAGE_KEY, registeredIconsBefore);
+  const backgroundsBefore = storage.getItem(LINK_BACKGROUNDS_STORAGE_KEY);
+  storageBackup.set(LINK_BACKGROUNDS_STORAGE_KEY, backgroundsBefore);
 
   for(let planIndex = 0; planIndex < importPlan.length; planIndex++){
     const planItem = importPlan[planIndex];
@@ -1095,6 +1097,9 @@ function applyJsonImportPlan(importPlan){
     const registeredIcons = linkIcons.mergeRegisteredIcons(registeredIconsBefore,
       importPlan.flatMap(item => item.iconNames ?? []));
     if(registeredIcons !== registeredIconsBefore) storage.setItem(LINK_REGISTERED_ICONS_STORAGE_KEY, registeredIcons);
+    const importedLinks = importPlan.filter(item => item.kind === "link" && item.mode !== "skip").map(item => item.data);
+    const backgrounds = mergeLinkBackgroundNames(backgroundsBefore, importedLinks);
+    if(backgrounds !== backgroundsBefore) storage.setItem(LINK_BACKGROUNDS_STORAGE_KEY, backgrounds);
     return importedCount;
   } catch (error) {
     storageBackup.forEach((storedValue, storageKey) => restoreStorageValue(storageKey, storedValue));
@@ -1116,7 +1121,7 @@ function sealImportedLinks(linkDataList){
     const sealed = [];
     for(const linkData of linkDataList){
       const info = {...linkData.info};
-      if(!info.background || !linkBackgroundChoices.has(info.background)) delete info.background;
+      if(!isLinkBackgroundName(info.background)) delete info.background;
       sealed.push(await accountVault.sealLinks({...linkData, info}, preferred));
     }
     return sealed;
@@ -1261,6 +1266,7 @@ function getBackupStorageKeys(){
     LINK_TAG_CATALOG_STORAGE_KEY,
     LINK_HIDDEN_ICONS_STORAGE_KEY,
     LINK_REGISTERED_ICONS_STORAGE_KEY,
+    LINK_BACKGROUNDS_STORAGE_KEY,
     OPERATION_LOG_STORAGE_KEY
   ];
 }
@@ -1383,6 +1389,8 @@ function parseStorageBackup(backup){
       if(!linkTags.validCatalog(value)) throw new Error("タグ一覧の形式が正しくありません。");
     }else if(key === LINK_HIDDEN_ICONS_STORAGE_KEY || key === LINK_REGISTERED_ICONS_STORAGE_KEY){
       if(!linkIcons.validIconNames(value)) throw new Error("アイコン設定の形式が正しくありません。");
+    }else if(key === LINK_BACKGROUNDS_STORAGE_KEY){
+      if(!validLinkBackgroundNames(value)) throw new Error("背景画像一覧の形式が正しくありません。");
     }else if(!Array.isArray(value)){
       throw new Error("表示設定または操作ログの形式が正しくありません。");
     }
@@ -1494,6 +1502,8 @@ async function restoreImportedBackup(backup, returnToTools = false){
   }
   const registeredIcons = linkIcons.mergeRegisteredIcons(entries[LINK_REGISTERED_ICONS_STORAGE_KEY], iconNames);
   if(registeredIcons !== undefined) entries[LINK_REGISTERED_ICONS_STORAGE_KEY] = registeredIcons;
+  const backgrounds = mergeLinkBackgroundNames(entries[LINK_BACKGROUNDS_STORAGE_KEY], sealedLinks);
+  if(backgrounds !== undefined) entries[LINK_BACKGROUNDS_STORAGE_KEY] = backgrounds;
   document.getElementById("inputKey").value = "";
   document.getElementById("includeAreaBUnselected").checked = false;
   restoreBackupEntries(entries);
