@@ -201,19 +201,27 @@ const linkBatchEditor = (() => {
     const iconSrc = linkIcons.isIconName(currentIcon) ? ' src="' + html(linkIcons.imagePath(currentIcon)) + '"' : " hidden";
     const note = noteValue(item);
     const noteRows = note.split("\n").length + 1;
+    const lockedAccountFields = item.encryptedAccounts
+      ? '<fieldset class="link_batch_account" data-account-placeholder disabled>'
+        + '<label>Account ID<input type="text" placeholder="ロック中"></label>'
+        + '<label>Password<input type="password" placeholder="ロック中"></label>'
+        + '<label>アカウントの説明<input type="text" placeholder="ロック中"></label></fieldset>'
+      : "";
     return '<article class="div_f1 link_batch_card" data-edit-card="' + index + '" data-link-anchor="' + anchor + '">'
       + '<div class="link_batch_card_actions"><span data-delete-status hidden>削除予定</span>'
       + '<button type="button" data-edit-action="delete">削除</button></div>'
       + '<fieldset class="link_batch_fields">'
-      + '<div class="link_batch_heading" data-scroll-part="title">'
+      + '<div class="link_batch_heading">'
       + '<div class="link_batch_icon"><img data-edit-icon alt=""' + iconSrc + '>'
       + '<div class="link_batch_icon_control"><input type="hidden" data-field="icon" value="' + html(currentIcon) + '">'
       + '<button type="button" data-edit-action="choose-icon">アイコンを選択</button>'
       + '<small data-edit-icon-name>' + html(currentIcon) + '</small></div></div>'
-      + field("Name", "リンク名", item.Name) + field("kana", "よみ", item.kana) + '</div>'
-      + '<div class="div_url" data-scroll-part="url">' + field("URL", "URL", item.URL) + '</div>'
-      + '<div data-scroll-part="accounts"><button type="button" data-edit-action="open-accounts">アカウントを編集</button>'
-      + '<div data-edit-accounts></div></div>'
+      + '<div class="link_batch_identity"><div data-scroll-part="title">'
+      + field("kana", "よみ", item.kana) + field("Name", "リンク名", item.Name) + '</div>'
+      + '<div data-scroll-part="url">' + field("URL", "URL", item.URL) + '</div></div></div>'
+      + '<div data-scroll-part="accounts"><button type="button" data-edit-action="open-accounts">'
+      + (item.encryptedAccounts ? "アカウント情報のロックを解除" : "アカウントを編集") + '</button>'
+      + '<div data-edit-accounts>' + lockedAccountFields + '</div></div>'
       + '<label>メモ<textarea rows="' + noteRows + '" data-field="note" data-scroll-part="note">\n' + html(note) + '</textarea></label>'
       + '<label class="link_batch_inline_field">所属するリンク集<select data-field="collection"><option value="">選択してください</option>' + options + '</select></label>'
       + '<p data-link-collection-removed' + (session.collections.get(selectedKey)?.deleted ? '' : ' hidden')
@@ -231,11 +239,35 @@ const linkBatchEditor = (() => {
       + '<label>アカウントの説明<input type="text" data-account="description"></label>'
       + '<button type="button" data-edit-action="delete-account">アカウントを削除</button>';
     for(const input of row.querySelectorAll("[data-account]")){
-      input.value = account[input.dataset.account] || "";
+      input.value = account[input.dataset.account] ?? "";
     }
     record.accountRows.set(row, account);
     record.card.querySelector("[data-edit-accounts]").append(row);
     return row;
+  }
+
+  function showAccountFields(record, accounts){
+    record.accountRows = new Map();
+    record.originalAccounts = accounts;
+    record.card.querySelector("[data-account-placeholder]")?.remove();
+    for(const account of accounts) addAccount(record, account);
+    if(!accounts.length) addAccount(record);
+    const button = record.card.querySelector('[data-edit-action="open-accounts"]');
+    button.dataset.editAction = "add-account";
+    button.textContent = "アカウントを追加";
+  }
+
+  function showUnlockedAccountFields(current){
+    if(session !== current || current.saving) return;
+    const ready = current.cards.flatMap(record => {
+      if(record.accountRows || record.opening || !record.item.encryptedAccounts) return [];
+      const accounts = accountVault.cached(record.item.encryptedAccounts);
+      return accounts.length ? [{record, accounts}] : [];
+    });
+    if(!ready.length) return;
+    const scroll = captureScroll();
+    for(const {record, accounts} of ready) showAccountFields(record, accounts);
+    restoreScroll(scroll);
   }
 
   function togglePassword(button){
@@ -258,12 +290,8 @@ const linkBatchEditor = (() => {
         ? await accountVault.run(() => accountVault.open(record.item.encryptedAccounts, storedAccountEnvelopes()))
         : accountVault.plaintext(record.item);
       if(session !== current) return;
-      record.accountRows = new Map();
-      record.originalAccounts = accounts;
-      for(const account of accounts) addAccount(record, account);
-      if(!accounts.length) addAccount(record);
-      button.dataset.editAction = "add-account";
-      button.textContent = "アカウントを追加";
+      showAccountFields(record, accounts);
+      showUnlockedAccountFields(current);
       record.card.querySelector("[data-account]").focus();
     } catch(error) {
       if(session === current) errorMessage.textContent = error.message;
@@ -280,7 +308,7 @@ const linkBatchEditor = (() => {
       const account = {...original};
       for(const input of row.querySelectorAll("[data-account]")){
         const key = input.dataset.account;
-        if(input.value || Object.hasOwn(account, key)) account[key] = input.value;
+        if(input.value !== String(original[key] ?? "")) account[key] = input.value;
       }
       return account;
     }).filter(account => account.accountId || account.password);
@@ -565,10 +593,20 @@ const linkBatchEditor = (() => {
   }
 
   function mount(){
+    const current = session;
+    const pending = [];
     for(const card of area.querySelectorAll("[data-edit-card]")){
-      session.cards[Number(card.dataset.editCard)].card = card;
+      const record = current.cards[Number(card.dataset.editCard)];
+      record.card = card;
+      const envelope = record.item.encryptedAccounts;
+      const accounts = envelope ? accountVault.cached(envelope) : accountVault.plaintext(record.item);
+      if(accounts.length) showAccountFields(record, accounts);
+      else if(envelope) pending.push(envelope);
     }
-    session.mounted = true;
+    current.mounted = true;
+    if(pending.length){
+      accountVault.run(() => accountVault.openAvailable(pending)).then(() => showUnlockedAccountFields(current));
+    }
   }
 
   function updateCollectionChoice(select, key){

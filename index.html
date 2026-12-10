@@ -1635,11 +1635,14 @@ div.areaA form {
     min-width: 0;
     margin: 4px 0;
 }
-.link_batch_fields .div_url label,
+.link_batch_identity label,
 .link_batch_fields .link_batch_inline_field {
     grid-template-columns: max-content minmax(0, 1fr);
     align-items: center;
     column-gap: 8px;
+}
+.link_batch_identity label {
+    grid-template-columns: 4em minmax(0, 1fr);
 }
 .link_batch_fields input,
 .link_batch_fields select,
@@ -1671,9 +1674,9 @@ div.areaA form {
 .link_batch_icon_control small {
     overflow-wrap: anywhere;
 }
-.link_batch_heading label:first-of-type,
-.link_batch_fields .div_url label {
+.link_batch_identity {
     flex: 1 1 12rem;
+    min-width: 0;
 }
 .link_batch_account {
     display: flex;
@@ -1962,6 +1965,58 @@ div.area100 {
     min-width: 0;
     overflow-x: auto;
     white-space: nowrap;
+}
+.link_card {
+    --detail-indent: 14px;
+    --icon-size: clamp(32px, 12vw, 70px);
+    margin: 7px 5px 10px;
+    border: 1px solid #777;
+    background: #fff;
+}
+.link_card_header,
+.link_card_details {
+    padding: 6px;
+}
+.link_card_header {
+    position: relative;
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 4px;
+}
+.link_card_header.has_icon {
+    min-height: calc(var(--icon-size) + 12px);
+    padding-left: calc(var(--icon-size) + 14px);
+}
+.link_card_title {
+    align-self: flex-start;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+}
+.link_card_title img {
+    position: absolute;
+    top: 50%;
+    left: 6px;
+    width: var(--icon-size);
+    height: var(--icon-size);
+    transform: translateY(-50%);
+    object-fit: contain;
+}
+.link_card_header .div_url {
+    box-sizing: border-box;
+    width: 100%;
+    font-size: smaller;
+}
+.link_card_details {
+    margin-left: var(--detail-indent);
+    font-size: smaller;
+}
+.link_card_details textarea {
+    display: block;
+    box-sizing: border-box;
+    width: 100%;
+    margin-bottom: 4px;
 }
 .link_preview_actions {
     display: inline-flex;
@@ -2570,41 +2625,43 @@ function showAreaD()
         wStr += linkBatchEditor.renderCard(list[lp0], source);
         continue;
       }
-      wStr += "<div class='div_f1' data-link-anchor='" + linkBatchEditor.cardAnchor(source) + "'>";
-      const linkUrl = String(list[lp0]["URL"] || "").replace(/&amp;/g, "&").trim().replace(/[\t\r\n]/g, "");
-      const safeUrl = /^(?:javascript|vbscript|data):/i.test(linkUrl) ? "#" : linkUrl;
-      wStr += "<a data-scroll-part='title' href='"+ escapeHtml(safeUrl) +"' target='_blank' rel='noopener noreferrer' onclick='recordOperationLog(\"リンククリック\", this.textContent.trim())'>";
-
-      // アイコン情報あれば表示
-      if(hasIconValue(list[lp0]["icon"])){
-        const name = list[lp0]["icon"];
-        const image = linkIcons.isIconName(name) ? linkIcons.imagePath(name) : "icon/" + name;
-        wStr += "<img src='" + escapeHtml(image) + "' height='70' align='middle' hspace='3px' vspace='3px'>";
-      }
-      wStr += escapeHtml(list[lp0]["Name"]);
-      wStr += "</a>";
-      wStr += "<small>";
-      wStr += "<div class='div_url' data-scroll-part='url'>";
-      wStr += linkPreview.renderButtons(linkUrl, list[lp0]["Name"], previewHosts);
-      wStr += "<span class='link_url_text'>" + escapeHtml(decoUrl || "") + "</span>";
-      wStr += "</div>";
       const linkItem = list[lp0];
+      const hasIcon = hasIconValue(linkItem.icon);
+      wStr += "<div class='link_card' data-link-anchor='" + linkBatchEditor.cardAnchor(source) + "'>";
+      wStr += "<div class='link_card_header" + (hasIcon ? " has_icon" : "") + "'>";
+      const linkUrl = String(linkItem.URL || "").replace(/&amp;/g, "&").trim().replace(/[\t\r\n]/g, "");
+      const safeUrl = /^(?:javascript|vbscript|data):/i.test(linkUrl) ? "#" : linkUrl;
+      wStr += "<a class='link_card_title' data-scroll-part='title' href='" + escapeHtml(safeUrl) + "' target='_blank' rel='noopener noreferrer' onclick='recordOperationLog(\"リンククリック\", this.textContent.trim())'>";
+
+      if(hasIcon){
+        const name = linkItem.icon;
+        const image = linkIcons.isIconName(name) ? linkIcons.imagePath(name) : "icon/" + name;
+        wStr += "<img src='" + escapeHtml(image) + "' alt=''>";
+      }
+      wStr += escapeHtml(linkItem.Name);
+      wStr += "</a>";
+      wStr += "<div class='div_url' data-scroll-part='url'>";
+      wStr += linkPreview.renderButtons(linkUrl, linkItem.Name, previewHosts);
+      wStr += "<span class='link_url_text'>" + escapeHtml(decoUrl || "") + "</span>";
+      wStr += "</div></div>";
+      wStr += "<div class='link_card_details'>";
       const accounts = getLinkAccounts(linkItem);
       if(accounts.length === 0 && (linkItem.encryptedAccounts || accountVault.plaintext(linkItem).length)){
         const lockedIndex = linkItem.encryptedAccounts ? " data-locked-account-index='" + lp0 + "'" : "";
         wStr += "<div class='div_account' data-scroll-part='accounts'" + lockedIndex + "><button type='button' onclick='unlockLinkAccounts(" + lp0 + ")'>アカウントを表示・コピー</button></div>";
+        wStr += "<hr>";
       }
       if(accounts.length > 0){
         wStr += "<div class='div_account' data-scroll-part='accounts'>" + renderLinkAccountControls(accounts, lp0) + "</div>";
+        wStr += "<hr>";
       }
-      wStr += "<hr width='100%'>";
 
       // note の改行(\n)を数えて textarea タグの高さを設定する
-      let noteRows = (String(list[lp0]["note"] ?? "").match(/\n/g) || []).length + 2;
+      const noteRows = (String(linkItem.note ?? "").match(/\n/g) || []).length + 2;
       // console.log("noteRows = " + noteRows + ", note = " + list[lp0]["note"]);
       wStr += "<textarea data-scroll-part='note' rows='"+ noteRows +"'>";
-      wStr += escapeHtml(list[lp0]["note"] ?? "");
-      wStr += "</textarea><BR />";
+      wStr += escapeHtml(linkItem.note ?? "");
+      wStr += "</textarea>";
 
       wStr += "<span data-scroll-part='tags'>";
       const sourceTitle = source?.title;
@@ -2613,8 +2670,7 @@ function showAreaD()
         if(cateStr) wStr += " ";
       }
       wStr += escapeHtml(cateStr) + "</span>";
-      wStr += "</small>";
-      wStr += "</div>";
+      wStr += "</div></div>";
     }
   }
   if(wStr.length <= 0) wStr = "ヒット 0 件";
