@@ -12,15 +12,7 @@ const linkBatchEditor = (() => {
   const field = (name, label, value) =>
     '<label>' + label + '<input type="text" data-field="' + name + '" value="' + html(value) + '"></label>';
   const cardAnchor = ({listKey, index}) => listKey + ":" + index;
-  const backgrounds = new Map([
-    ["", "背景なし"],
-    ["blue-gray-diagonal.svg", "青灰色の斜線"],
-    ["sage-gray-diagonal.svg", "緑灰色の斜線"],
-    ["blue-lavender-diagonal.svg", "水色と薄紫の斜線"],
-    ["seigaiha.svg", "青海波"],
-    ["shippo.svg", "七宝"]
-  ]);
-  const backgroundName = name => backgrounds.has(name) ? name : "";
+  const backgroundName = name => linkBackgroundChoices.has(name) ? name : "";
   const backgroundPath = name => "background/" + name;
   const backgroundUrl = name => backgroundName(name) ? "url(" + backgroundPath(name) + ")" : "";
   const backgroundStyle = name => {
@@ -40,7 +32,7 @@ const linkBatchEditor = (() => {
           <button type="button" data-picker-close aria-label="背景選択を閉じる" title="閉じる">×</button>
         </div>
         <div class="link_icon_choices link_background_choices" role="group" aria-label="背景の候補">
-          ${[...backgrounds].map(([name, label]) => `
+          ${[...linkBackgroundChoices].map(([name, label]) => `
             <button type="button" data-background-choice="${name}" aria-pressed="${name === current}" ${name === current ? "autofocus" : ""}>
               ${name ? `<img src="${backgroundPath(name)}" alt="">` : '<span class="link_background_blank" aria-hidden="true"></span>'}
               <span>${label}</span>
@@ -195,7 +187,7 @@ const linkBatchEditor = (() => {
       + '<label>タイトル<input type="text" data-collection-field="Title" value="' + html(info.Title) + '"></label>'
       + '<label>サブタイトル<input type="text" data-collection-field="NOTE" value="' + html(info.NOTE) + '"></label>'
       + '<div class="link_collection_background"><button type="button" data-collection-action="choose-background">背景を選択</button>'
-      + '<span data-collection-background-name>' + backgrounds.get(background) + '</span></div></div>';
+      + '<span data-collection-background-name>' + linkBackgroundChoices.get(background) + '</span></div></div>';
   }
 
   function collectionValues({data:{info}, fields}){
@@ -715,7 +707,7 @@ const linkBatchEditor = (() => {
       if(session !== current || background === null || collection.deleted || session.saving) return;
       collection.background = background;
       row.style.setProperty("--collection-background", backgroundUrl(background));
-      row.querySelector("[data-collection-background-name]").textContent = backgrounds.get(background);
+      row.querySelector("[data-collection-background-name]").textContent = linkBackgroundChoices.get(background);
       for(const select of area.querySelectorAll('select[data-field="collection"]')){
         if(select.value === key) updateCardCollection(select);
       }

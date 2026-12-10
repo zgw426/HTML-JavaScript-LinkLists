@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
   <meta http-equiv="X-UA-Compatible" content="ie=edge">
   <title>リンクリスト</title>
+  <script src="link_backgrounds.js"></script>
   <script src="link_export.js"></script>
   <script src="account_crypto.js"></script>
   <script src="password_peek.js"></script>
@@ -665,8 +666,11 @@ function appendImportedNote(registeredNote, importedNote){
 }
 
 function mergeLinkData(registeredLinkData, importedLinkData, duplicateStrategy){
+  const info = {...registeredLinkData.info};
+  const {background} = importedLinkData.info;
+  if(linkBackgroundChoices.has(background)) info.background = background;
   const mergedLinkData = {
-    "info": registeredLinkData["info"],
+    "info": info,
     "list": []
   };
   const importedItemByDuplicateKey = {};
@@ -1103,7 +1107,9 @@ function sealImportedLinks(linkDataList){
     const preferred = storedAccountEnvelopes()[0];
     const sealed = [];
     for(const linkData of linkDataList){
-      sealed.push(await accountVault.sealLinks(linkData, preferred));
+      const info = {...linkData.info};
+      if(!info.background || !linkBackgroundChoices.has(info.background)) delete info.background;
+      sealed.push(await accountVault.sealLinks({...linkData, info}, preferred));
     }
     return sealed;
   });

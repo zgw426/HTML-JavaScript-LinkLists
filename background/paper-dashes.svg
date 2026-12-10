@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="288" height="144" viewBox="0 0 288 144">
+  <defs>
+    <pattern id="dashes" width="48" height="24" patternUnits="userSpaceOnUse">
+      <path d="M5 6h15 M31 6h5 M17 18h7 M33 18h12"
+        fill="none" stroke="#e4ded5" stroke-width="1" stroke-linecap="round"/>
+    </pattern>
+  </defs>
+  <rect width="288" height="144" fill="#faf8f4"/>
+  <rect width="288" height="144" fill="url(#dashes)"/>
+</svg>

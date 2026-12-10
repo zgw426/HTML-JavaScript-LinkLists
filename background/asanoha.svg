@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="280" height="144" viewBox="0 0 280 144">
+  <defs>
+    <g id="hemp-leaf" fill="none" stroke="#e3e8db" stroke-width="0.7" stroke-linejoin="round">
+      <path d="M0-16 14-8 14 8 0 16-14 8-14-8Z"/>
+      <path d="M0 0V-16 M0 0 14-8 M0 0 14 8 M0 0V16 M0 0-14 8 M0 0-14-8"/>
+      <path d="M0-16 4.67-8 14-8 M4.67-8 0 0
+        M14-8 9.33 0 14 8 M9.33 0 0 0
+        M14 8 4.67 8 0 16 M4.67 8 0 0
+        M0 16-4.67 8-14 8 M-4.67 8 0 0
+        M-14 8-9.33 0-14-8 M-9.33 0 0 0
+        M-14-8-4.67-8 0-16 M-4.67-8 0 0"/>
+    </g>
+    <pattern id="hemp-leaves" width="28" height="48" patternUnits="userSpaceOnUse">
+      <use href="#hemp-leaf" x="0" y="0"/>
+      <use href="#hemp-leaf" x="28" y="0"/>
+      <use href="#hemp-leaf" x="14" y="24"/>
+      <use href="#hemp-leaf" x="0" y="48"/>
+      <use href="#hemp-leaf" x="28" y="48"/>
+    </pattern>
+  </defs>
+  <rect width="280" height="144" fill="#f8faf5"/>
+  <rect width="280" height="144" fill="url(#hemp-leaves)"/>
+</svg>
