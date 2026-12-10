@@ -1648,8 +1648,22 @@ div.areaA form {
     gap: 6px;
     padding-right: 9rem;
 }
-.link_batch_heading img {
+.link_batch_icon {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    max-width: 100%;
+}
+.link_batch_icon img {
     height: 70px;
+}
+.link_batch_icon_control {
+    display: grid;
+    justify-items: start;
+    min-width: 0;
+}
+.link_batch_icon_control small {
+    overflow-wrap: anywhere;
 }
 .link_batch_heading label:first-of-type,
 .link_batch_fields .div_url label {
@@ -1690,28 +1704,41 @@ div.areaA form {
     border-radius: 12px;
     overflow-wrap: anywhere;
 }
-.link_tag_dialog {
+.link_picker_dialog {
     box-sizing: border-box;
     width: min(34rem, calc(100vw - 24px));
     height: min(36rem, calc(100dvh - 24px));
     text-align: left;
 }
-.link_tag_dialog form {
+.link_picker_content {
     display: flex;
     flex-direction: column;
     gap: 8px;
     height: 100%;
 }
-.link_tag_dialog h3,
-.link_tag_dialog [data-tag-status] {
+.link_picker_heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+.link_picker_heading [data-picker-close] {
+    min-width: 2rem;
+    min-height: 2rem;
+    cursor: pointer;
+}
+.link_picker_heading h3,
+.link_tag_dialog [data-tag-status],
+.link_icon_dialog [data-icon-picker-status] {
     margin: 0;
 }
-.link_tag_dialog input[type="search"] {
+.link_picker_dialog input[type="search"] {
     display: block;
     box-sizing: border-box;
     width: 100%;
 }
-.link_tag_dialog [data-tag-results] {
+.link_tag_dialog [data-tag-results],
+.link_icon_choices {
     flex: 1 1 0;
     min-height: 0;
     overflow: auto;
@@ -1729,6 +1756,49 @@ div.areaA form {
     flex-wrap: wrap;
     align-items: center;
     gap: 6px;
+}
+.link_icon_dialog {
+    width: min(42rem, calc(100vw - 24px));
+}
+.link_icon_choices {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 6.5rem), 1fr));
+    align-content: start;
+    gap: 6px;
+    padding: 2px;
+}
+.link_icon_choices button {
+    display: grid;
+    justify-items: center;
+    align-content: start;
+    gap: 4px;
+    padding: 6px;
+    min-width: 0;
+    border: 1px solid #a7a7a7;
+    border-radius: 4px;
+    background: #fff;
+    color: #222;
+    cursor: pointer;
+}
+.link_icon_choices button.current_icon {
+    border-color: #1768bb;
+    background: #e8f1fd;
+}
+.link_icon_choices button:hover {
+    border-color: #1768bb;
+    background: #f0f6ff;
+}
+.link_icon_choices img {
+    width: 44px;
+    height: 44px;
+    object-fit: contain;
+}
+.link_icon_choices span {
+    max-width: 100%;
+    overflow-wrap: anywhere;
+}
+.link_icon_dialog [data-icon-clear] {
+    align-self: flex-start;
 }
 .areaA_main_controls[inert],
 #areaC[inert] {

@@ -32,3 +32,29 @@ function parseCategoryInput(categoryInput){
   }
   return categoryList;
 }
+
+function openLinkPicker(dialog){
+  function clickedBackdrop(event){
+    if(event.target !== dialog) return false;
+    const {left, right, top, bottom} = dialog.getBoundingClientRect();
+    return event.clientX < left || event.clientX >= right || event.clientY < top || event.clientY >= bottom;
+  }
+
+  let pressedBackdrop = false;
+  dialog.addEventListener("pointerdown", event => {
+    pressedBackdrop = clickedBackdrop(event);
+  });
+  dialog.addEventListener("click", event => {
+    if(pressedBackdrop && clickedBackdrop(event)) dialog.close("cancel");
+    pressedBackdrop = false;
+  });
+  dialog.querySelector("[data-picker-close]").addEventListener("click", () => dialog.close("cancel"));
+  return new Promise(resolve => {
+    dialog.addEventListener("close", () => {
+      dialog.remove();
+      resolve(dialog.returnValue);
+    }, {once:true});
+    document.body.appendChild(dialog);
+    dialog.showModal();
+  });
+}

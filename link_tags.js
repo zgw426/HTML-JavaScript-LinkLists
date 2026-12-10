@@ -118,15 +118,18 @@ const linkTags = (() => {
     storage.setItem(recentKey, JSON.stringify(updated));
   }
 
-  function choose(index, assigned){
+  async function choose(index, assigned){
     const selected = new Set(assigned.filter(validTag).map(tagId));
     const original = new Set(selected);
     const dialog = document.createElement("dialog");
-    dialog.className = "link_tag_dialog";
+    dialog.className = "link_picker_dialog link_tag_dialog";
     dialog.setAttribute("aria-label", "タグを選択");
     dialog.innerHTML = `
-      <form method="dialog">
-        <h3>タグを選択</h3>
+      <form method="dialog" class="link_picker_content">
+        <div class="link_picker_heading">
+          <h3>タグを選択</h3>
+          <button type="button" data-picker-close aria-label="タグ選択を閉じる" title="閉じる">×</button>
+        </div>
         <label>タグ名・よみで検索<input type="search" data-tag-query autofocus></label>
         <p data-tag-status role="status"></p>
         <div data-tag-results role="group" aria-label="タグの候補"></div>
@@ -158,21 +161,12 @@ const linkTags = (() => {
     }, recentTags);
     refresh();
     showCount();
-    return new Promise(resolve => {
-      dialog.addEventListener("close", () => {
-        const tags = dialog.returnValue === "commit"
-          ? assigned.filter(tag => !validTag(tag) || selected.has(tagId(tag)))
-            .concat([...selected].filter(id => !original.has(id)).map(id => {
-              const {key, kana} = index.get(id);
-              return {key, kana};
-            }))
-          : null;
-        dialog.remove();
-        resolve(tags);
-      }, {once:true});
-      document.body.appendChild(dialog);
-      dialog.showModal();
-    });
+    if(await openLinkPicker(dialog) !== "commit") return null;
+    return assigned.filter(tag => !validTag(tag) || selected.has(tagId(tag)))
+      .concat([...selected].filter(id => !original.has(id)).map(id => {
+        const {key, kana} = index.get(id);
+        return {key, kana};
+      }));
   }
 
   return {tagId, validTag, validCatalog, catalogSnapshot, buildIndex, catalogChange, connectSearch, text, remember, choose};

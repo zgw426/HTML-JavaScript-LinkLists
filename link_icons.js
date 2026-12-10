@@ -39,6 +39,67 @@ const linkIcons = (() => {
     return catalog(collections).map(([name]) => name).filter(name => !hidden.has(name));
   }
 
+  const searchName = name => name.normalize("NFKC").toLowerCase();
+
+  async function choose(names, current){
+    const choices = [...new Set(isIconName(current) ? [current, ...names] : names)];
+    let selection = null;
+    const dialog = document.createElement("dialog");
+    dialog.className = "link_picker_dialog link_icon_dialog";
+    dialog.setAttribute("aria-label", "アイコンを選択");
+    dialog.innerHTML = `
+      <div class="link_picker_content">
+        <div class="link_picker_heading">
+          <h3>アイコンを選択</h3>
+          <button type="button" data-picker-close aria-label="アイコン選択を閉じる" title="閉じる">×</button>
+        </div>
+        <label>ファイル名で検索<input type="search" data-icon-picker-query autofocus></label>
+        <p data-icon-picker-status role="status"></p>
+        <div class="link_icon_choices" role="group" aria-label="アイコンの候補"></div>
+        <button type="button" data-icon-clear>アイコンなし</button>
+      </div>`;
+    const input = dialog.querySelector("[data-icon-picker-query]");
+    const choicesArea = dialog.querySelector(".link_icon_choices");
+    const status = dialog.querySelector("[data-icon-picker-status]");
+    function select(name){
+      selection = name;
+      dialog.close();
+    }
+
+    function render(){
+      const term = searchName(input.value.trim());
+      const matches = choices.filter(name => searchName(name).includes(term));
+      const items = matches.map(name => {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.title = name;
+        const active = name === current;
+        if(active){
+          button.classList.add("current_icon");
+          button.setAttribute("aria-label", name + "（現在のアイコン）");
+        }
+        const image = document.createElement("img");
+        image.alt = "";
+        image.src = imagePath(name);
+        image.loading = "lazy";
+        const label = document.createElement("span");
+        label.textContent = name;
+        button.append(image, label);
+        button.addEventListener("click", () => select(name));
+        return button;
+      });
+      choicesArea.replaceChildren(...items);
+      choicesArea.scrollTop = 0;
+      status.textContent = matches.length ? matches.length + " 件" : "該当するアイコンがありません。";
+    }
+
+    input.addEventListener("input", render);
+    dialog.querySelector("[data-icon-clear]").addEventListener("click", () => select(""));
+    render();
+    await openLinkPicker(dialog);
+    return selection;
+  }
+
   function setAvailable(name, available){
     const hidden = readIconNames(LINK_HIDDEN_ICONS_STORAGE_KEY);
     if(available) hidden.delete(name);
@@ -95,8 +156,8 @@ const linkIcons = (() => {
     }
 
     function render(){
-      const term = input.value.trim().normalize("NFKC").toLowerCase();
-      const matches = entries.filter(([name]) => name.normalize("NFKC").toLowerCase().includes(term));
+      const term = searchName(input.value.trim());
+      const matches = entries.filter(([name]) => searchName(name).includes(term));
       const hidden = readIconNames(LINK_HIDDEN_ICONS_STORAGE_KEY);
       const registered = readIconNames(LINK_REGISTERED_ICONS_STORAGE_KEY);
       results.replaceChildren();
@@ -230,5 +291,5 @@ const linkIcons = (() => {
     return refresh;
   }
 
-  return {availableIcons, imagePath, isIconName, validIconNames, initManager};
+  return {availableIcons, imagePath, isIconName, validIconNames, initManager, choose};
 })();

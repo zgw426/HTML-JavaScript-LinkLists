@@ -198,9 +198,6 @@ const linkBatchEditor = (() => {
       '<option value="' + key + '"' + (key === selectedKey ? ' selected' : collection.deleted ? ' disabled' : '') + '>'
       + html(collectionLabel(collection)) + '</option>').join("");
     const currentIcon = item.icon || "";
-    const iconOptions = [...new Set(["", currentIcon, ...session.iconChoices])].map(icon =>
-      '<option value="' + html(icon) + '"' + (icon === currentIcon ? ' selected' : '') + '>'
-      + html(icon || "なし") + '</option>').join("");
     const iconSrc = linkIcons.isIconName(currentIcon) ? ' src="' + html(linkIcons.imagePath(currentIcon)) + '"' : " hidden";
     const note = noteValue(item);
     const noteRows = note.split("\n").length + 1;
@@ -208,9 +205,12 @@ const linkBatchEditor = (() => {
       + '<div class="link_batch_card_actions"><span data-delete-status hidden>削除予定</span>'
       + '<button type="button" data-edit-action="delete">削除</button></div>'
       + '<fieldset class="link_batch_fields">'
-      + '<div class="link_batch_heading" data-scroll-part="title"><img data-edit-icon alt=""' + iconSrc + '>'
-      + field("Name", "リンク名", item.Name) + field("kana", "よみ", item.kana)
-      + '<label>アイコン<select data-field="icon">' + iconOptions + '</select></label></div>'
+      + '<div class="link_batch_heading" data-scroll-part="title">'
+      + '<div class="link_batch_icon"><img data-edit-icon alt=""' + iconSrc + '>'
+      + '<div class="link_batch_icon_control"><input type="hidden" data-field="icon" value="' + html(currentIcon) + '">'
+      + '<button type="button" data-edit-action="choose-icon">アイコンを選択</button>'
+      + '<small data-edit-icon-name>' + html(currentIcon) + '</small></div></div>'
+      + field("Name", "リンク名", item.Name) + field("kana", "よみ", item.kana) + '</div>'
       + '<div class="div_url" data-scroll-part="url">' + field("URL", "URL", item.URL) + '</div>'
       + '<div data-scroll-part="accounts"><button type="button" data-edit-action="open-accounts">アカウントを編集</button>'
       + '<div data-edit-accounts></div></div>'
@@ -713,6 +713,18 @@ const linkBatchEditor = (() => {
       card.querySelector("[data-edit-action='add-account']").focus();
     }else if(action === "show-password"){
       togglePassword(button);
+    }else if(action === "choose-icon"){
+      const current = session;
+      const field = card.querySelector('[data-field="icon"]');
+      const icon = await linkIcons.choose(current.iconChoices, field.value);
+      if(session === current && icon !== null){
+        field.value = icon;
+        const image = card.querySelector("[data-edit-icon]");
+        image.hidden = !icon;
+        if(icon) image.src = linkIcons.imagePath(icon);
+        else image.removeAttribute("src");
+        card.querySelector("[data-edit-icon-name]").textContent = icon;
+      }
     }else if(action === "choose-tags"){
       const current = session;
       const tags = await linkTags.choose(current.tags, record.tags);
@@ -749,11 +761,6 @@ const linkBatchEditor = (() => {
     area.addEventListener("click", handleAction);
     area.addEventListener("change", event => {
       if(event.target.dataset.field === "collection") updateCollectionHint(event.target);
-      if(event.target.dataset.field !== "icon") return;
-      const image = event.target.closest("[data-edit-card]").querySelector("[data-edit-icon]");
-      const icon = event.target.value;
-      image.hidden = !linkIcons.isIconName(icon);
-      if(!image.hidden) image.src = linkIcons.imagePath(icon);
     });
     window.addEventListener("beforeunload", event => {
       if(session && (session.saving || hasChanges())){
