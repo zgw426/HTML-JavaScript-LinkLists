@@ -1,6 +1,7 @@
 <html>
 <head>
   <meta charset="UTF-8">
+  <link rel="stylesheet" href="link_backgrounds.css">
   <script src="link_backgrounds.js"></script>
   <script src="link_export.js"></script>
   <script src="account_crypto.js"></script>
@@ -232,6 +233,7 @@
   <button type="button" id="update_tab" class="editor_tab_button" role="tab" aria-selected="false" aria-controls="update_panel" onclick="showEditorTab('update')">登録内容の更新</button>
   <button type="button" id="tags_tab" class="editor_tab_button" role="tab" aria-selected="false" aria-controls="tags_panel" onclick="showEditorTab('tags')">タグ管理</button>
   <button type="button" id="icons_tab" class="editor_tab_button" role="tab" aria-selected="false" aria-controls="icons_panel" onclick="showEditorTab('icons')">アイコン管理</button>
+  <button type="button" id="backgrounds_tab" class="editor_tab_button" role="tab" aria-selected="false" aria-controls="backgrounds_panel" onclick="showEditorTab('backgrounds')">背景画像</button>
   <button type="button" id="tools_tab" class="editor_tab_button" role="tab" aria-selected="false" aria-controls="tools_panel" onclick="showEditorTab('tools')">ツールと設定</button>
 </div>
 <section id="settings_panel" class="editor_tab_panel" role="tabpanel" aria-labelledby="settings_tab">
@@ -279,6 +281,14 @@
   <p data-icon-message role="status"></p>
   <p data-icon-count role="status"></p>
   <ul class="icon_manager_grid" data-icon-results></ul>
+</section>
+<section id="backgrounds_panel" class="editor_tab_panel" role="tabpanel" aria-labelledby="backgrounds_tab" hidden>
+  <label>リンク集 <select data-background-collection></select></label>
+  <form>
+    <div class="link_background_choices" data-background-results role="group" aria-label="背景の候補"></div>
+    <button type="submit" disabled>反映</button>
+  </form>
+  <p data-background-message role="status"></p>
 </section>
 <section id="tools_panel" class="editor_tab_panel" role="tabpanel" aria-labelledby="tools_tab" hidden>
   <section>
@@ -335,7 +345,7 @@ function normalizeLinkInfoIds(linkInfoIds){
 
 function showEditorTab(tabName){
   if(tabName !== "update") maskEditorPasswords();
-  for(const name of ["settings", "update", "tags", "icons", "tools"]){
+  for(const name of ["settings", "update", "tags", "icons", "backgrounds", "tools"]){
     const selected = name === tabName;
     const tab = document.getElementById(name + "_tab");
     tab.classList.toggle("active", selected);
@@ -344,11 +354,93 @@ function showEditorTab(tabName){
   }
   if(tabName === "tags") tagManager.refresh();
   if(tabName === "icons") refreshIconManager();
+  if(tabName === "backgrounds") refreshBackgroundManager();
   if(tabName === "tools"){
     refreshBrowserTrustStatus();
     document.getElementById("link_preview_hosts").value = linkPreview.getAllowedHosts().join("\n");
     document.getElementById("link_preview_hosts_status").textContent = "";
   }
+}
+
+function initBackgroundManager(panel){
+  const select = panel.querySelector("[data-background-collection]");
+  const form = panel.querySelector("form");
+  const choices = panel.querySelector("[data-background-results]");
+  const apply = form.querySelector("button[type='submit']");
+  const message = panel.querySelector("[data-background-message]");
+  let snapshot;
+  let saved = "";
+  let selected = "";
+
+  function readSelection(){
+    snapshot = null;
+    if(!select.value) return;
+    const key = getLinkStorageKey(select.value);
+    const before = storage.getItem(key);
+    try {
+      const data = JSON.parse(before);
+      if(isValidLinkData(data)) snapshot = {key, before, data};
+    } catch(error) {
+      console.warn("Invalid link data in Web Storage:", select.value, error);
+    }
+  }
+
+  function showSelection(){
+    readSelection();
+    form.hidden = !snapshot;
+    apply.disabled = true;
+    const background = snapshot?.data.info.background;
+    saved = selected = linkBackgroundChoices.has(background) ? background : "";
+    choices.innerHTML = snapshot ? renderLinkBackgroundChoices(saved) : "";
+    message.textContent = snapshot ? "" : "設定できるリンク集がありません。";
+  }
+
+  select.addEventListener("change", showSelection);
+  choices.addEventListener("click", event => {
+    const button = event.target.closest("[data-background-choice]");
+    if(!button) return;
+    selected = button.dataset.backgroundChoice;
+    for(const choice of choices.children) choice.setAttribute("aria-pressed", String(choice === button));
+    apply.disabled = selected === saved;
+    message.textContent = "";
+  });
+  form.addEventListener("submit", event => {
+    event.preventDefault();
+    if(!snapshot || selected === saved || !linkBackgroundChoices.has(selected)) return;
+    const {key, before, data} = snapshot;
+    const info = {...data.info};
+    if(selected) info.background = selected;
+    else delete info.background;
+    const after = JSON.stringify({...data, info});
+    try {
+      saveLinkEditorChanges([{key, before, after}]);
+    } catch(error) {
+      showSelection();
+      message.textContent = error.message;
+      return;
+    }
+    snapshot = {key, before:after, data:{...data, info}};
+    saved = selected;
+    apply.disabled = true;
+    message.textContent = "背景を保存しました。";
+    if(parent !== window){
+      parent.postMessage({type:"HTML-JavaScript-LinkLists.backgroundUpdated"}, location.protocol === "file:" ? "*" : location.origin);
+    }
+  });
+
+  return () => {
+    const previous = select.value;
+    const collections = linkListKeys.map(listKey => ({listKey, data:getLinkDataFromStorage(listKey)}))
+      .filter(({data}) => data);
+    const ordered = orderAreaBLinks(collections, ({data}) => data.info.ID);
+    select.replaceChildren(...ordered.map(({listKey, data:{info}}) => {
+      const name = info.Title || "（Title未設定）";
+      return new Option(info.NOTE ? name + " — " + info.NOTE : name, listKey);
+    }));
+    if(ordered.some(({listKey}) => listKey === previous)) select.value = previous;
+    select.disabled = !ordered.length;
+    showSelection();
+  };
 }
 
 function savePreviewHostSettings(){
@@ -1546,6 +1638,7 @@ set_init();  // 初期値設定
 renderLinkStorageControls();
 tagManager.init();
 const refreshIconManager = linkIcons.initManager(document.getElementById("icons_panel"));
+const refreshBackgroundManager = initBackgroundManager(document.getElementById("backgrounds_panel"));
 showEditorTab(location.hash === "#tools" ? "tools" : "settings");
 
 </script>

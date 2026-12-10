@@ -1,0 +1,39 @@
+.link_background_choices {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+    align-content: start;
+    gap: 6px;
+    padding: 2px;
+}
+.link_background_choices button {
+    display: grid;
+    justify-items: center;
+    align-content: start;
+    gap: 4px;
+    padding: 6px;
+    min-width: 0;
+    border: 1px solid #a7a7a7;
+    border-radius: 4px;
+    background: #fff;
+    color: #222;
+    cursor: pointer;
+}
+.link_background_choices button:hover {
+    border-color: #1768bb;
+    background: #f0f6ff;
+}
+.link_background_choices button[aria-pressed="true"] {
+    border-color: #1768bb;
+    background: #e8f1fd;
+}
+.link_background_choices img,
+.link_background_choices .link_background_blank {
+    display: block;
+    box-sizing: border-box;
+    width: 100%;
+    height: auto;
+    aspect-ratio: 2 / 1;
+    object-fit: contain;
+    border: 1px solid #ccc;
+    background: #fff;
+}

@@ -10,3 +10,11 @@ const linkBackgroundChoices = new Map([
   ["asanoha.svg", "麻の葉"],
   ["ichimatsu.svg", "市松"]
 ]);
+
+function renderLinkBackgroundChoices(current, focusCurrent = false){
+  return [...linkBackgroundChoices].map(([name, label]) => `
+    <button type="button" data-background-choice="${name}" aria-pressed="${name === current}" ${focusCurrent && name === current ? "autofocus" : ""}>
+      ${name ? `<img src="background/${name}" alt="">` : '<span class="link_background_blank" aria-hidden="true"></span>'}
+      <span>${label}</span>
+    </button>`).join("");
+}

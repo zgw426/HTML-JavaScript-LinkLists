@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
   <meta http-equiv="X-UA-Compatible" content="ie=edge">
   <title>リンクリスト</title>
+  <link rel="stylesheet" href="link_backgrounds.css">
   <script src="link_backgrounds.js"></script>
   <script src="link_export.js"></script>
   <script src="account_crypto.js"></script>
@@ -635,6 +636,13 @@ function handleLinkStorageMessage(event){
     if(location.protocol !== "file:" && event.origin !== location.origin) return;
     refreshLoadArrFromStorage();
     set_List();
+    return;
+  }
+  if(event.data?.type === "HTML-JavaScript-LinkLists.backgroundUpdated"){
+    if(location.protocol !== "file:" && event.origin !== location.origin) return;
+    refreshLoadArrFromStorage();
+    set_List();
+    showAreaB();
     return;
   }
   if(event.data?.type === "HTML-JavaScript-LinkLists.reorderAreaB"){
@@ -1816,8 +1824,7 @@ div.areaA form {
     color: #222;
     cursor: pointer;
 }
-.link_icon_choices button.current_icon,
-.link_background_choices button[aria-pressed="true"] {
+.link_icon_choices button.current_icon {
     border-color: #1768bb;
     background: #e8f1fd;
 }
@@ -1842,20 +1849,9 @@ div.areaA form {
     height: auto;
     max-height: calc(100dvh - 24px);
 }
-.link_background_choices {
-    flex-basis: auto;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+.link_background_dialog .link_background_choices {
     max-height: calc(100dvh - 7rem);
-}
-.link_background_choices img,
-.link_background_choices .link_background_blank {
-    display: block;
-    box-sizing: border-box;
-    width: 100%;
-    height: auto;
-    aspect-ratio: 2 / 1;
-    border: 1px solid #ccc;
-    background: #fff;
+    overflow: auto;
 }
 .areaA_main_controls[inert],
 #areaC[inert] {

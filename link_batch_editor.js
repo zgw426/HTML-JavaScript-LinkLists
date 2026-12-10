@@ -31,12 +31,8 @@ const linkBatchEditor = (() => {
           <h3 id="link-background-picker-title">背景を選択</h3>
           <button type="button" data-picker-close aria-label="背景選択を閉じる" title="閉じる">×</button>
         </div>
-        <div class="link_icon_choices link_background_choices" role="group" aria-label="背景の候補">
-          ${[...linkBackgroundChoices].map(([name, label]) => `
-            <button type="button" data-background-choice="${name}" aria-pressed="${name === current}" ${name === current ? "autofocus" : ""}>
-              ${name ? `<img src="${backgroundPath(name)}" alt="">` : '<span class="link_background_blank" aria-hidden="true"></span>'}
-              <span>${label}</span>
-            </button>`).join("")}
+        <div class="link_background_choices" role="group" aria-label="背景の候補">
+          ${renderLinkBackgroundChoices(current, true)}
         </div>
       </div>`;
     let selection = null;
