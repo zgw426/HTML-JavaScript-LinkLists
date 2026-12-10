@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="288" height="144" viewBox="0 0 288 144">
+  <defs>
+    <path id="fletching" d="M1 0 12 7 23 0V6L12 13 1 6Z"/>
+    <pattern id="arrows" width="48" height="36" patternUnits="userSpaceOnUse">
+      <path d="M12-1V37 M36-1V37" stroke="#e5e4ef" stroke-width="0.8"/>
+      <g fill="#e9e7f1">
+        <use href="#fletching"/>
+        <use href="#fletching" y="18"/>
+      </g>
+      <g fill="#e4ebf1">
+        <use href="#fletching" x="24" y="-9"/>
+        <use href="#fletching" x="24" y="9"/>
+        <use href="#fletching" x="24" y="27"/>
+      </g>
+    </pattern>
+  </defs>
+  <rect width="288" height="144" fill="#f8f8fc"/>
+  <rect width="288" height="144" fill="url(#arrows)"/>
+</svg>

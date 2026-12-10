@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="288" height="144" viewBox="0 0 288 144">
+  <defs>
+    <g id="weave">
+      <rect x="1" y="1" width="16" height="16" rx="1" fill="#f0ebe2"/>
+      <path d="M3 5H15 M3 9H15 M3 13H15" fill="none" stroke="#e4dcd0" stroke-width="0.8" stroke-linecap="round"/>
+    </g>
+    <pattern id="wicker" width="36" height="36" patternUnits="userSpaceOnUse">
+      <use href="#weave"/>
+      <use href="#weave" transform="translate(36 0) rotate(90)"/>
+      <use href="#weave" transform="translate(18 18) rotate(90)"/>
+      <use href="#weave" x="18" y="18"/>
+    </pattern>
+  </defs>
+  <rect width="288" height="144" fill="#f9f7f2"/>
+  <rect width="288" height="144" fill="url(#wicker)"/>
+</svg>

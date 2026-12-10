@@ -1,4 +1,9 @@
 const LINK_BACKGROUNDS_STORAGE_KEY = "HTML-JavaScript-LinkLists.registeredBackgrounds";
+const addedJapaneseBackgrounds = new Map([
+  ["yagasuri.svg", "矢絣"],
+  ["kikko.svg", "亀甲"],
+  ["ajiro.svg", "網代"]
+]);
 const defaultLinkBackgrounds = new Map([
   ["blue-gray-diagonal.svg", "青灰色の斜線"],
   ["sage-gray-diagonal.svg", "緑灰色の斜線"],
@@ -8,7 +13,8 @@ const defaultLinkBackgrounds = new Map([
   ["seigaiha.svg", "青海波"],
   ["shippo.svg", "七宝"],
   ["asanoha.svg", "麻の葉"],
-  ["ichimatsu.svg", "市松"]
+  ["ichimatsu.svg", "市松"],
+  ...addedJapaneseBackgrounds
 ]);
 
 function isLinkBackgroundName(name){
@@ -20,9 +26,13 @@ function isLinkBackgroundTitle(title){
   return typeof title === "string" && title.trim() !== "" && !/[\u0000-\u001f\u007f]/.test(title);
 }
 
-function validLinkBackgroundCatalog(data){
+function validLinkBackgroundEntries(data){
   return Array.isArray(data) && (data.every(isLinkBackgroundName)
     || data.every(entry => entry && isLinkBackgroundName(entry.name) && isLinkBackgroundTitle(entry.title)));
+}
+
+function validLinkBackgroundCatalog(data){
+  return validLinkBackgroundEntries(data) || (data?.version === 1 && validLinkBackgroundEntries(data.registered));
 }
 
 function defaultLinkBackgroundTitle(name){
@@ -39,10 +49,22 @@ function linkBackgroundCatalogEntries(catalog){
   return [...catalog].map(([name, title]) => ({name, title}));
 }
 
+function serializeLinkBackgroundCatalog(catalog){
+  return JSON.stringify({version:1, registered:linkBackgroundCatalogEntries(catalog)});
+}
+
 function readLinkBackgroundCatalog(raw = storage.getItem(LINK_BACKGROUNDS_STORAGE_KEY)){
   try {
     const data = JSON.parse(raw ?? "null");
-    if(validLinkBackgroundCatalog(data)) return linkBackgroundCatalogFromEntries(data);
+    if(validLinkBackgroundEntries(data)){
+      // Existing lists gain the new patterns while keeping their edited titles.
+      const catalog = linkBackgroundCatalogFromEntries(data);
+      for(const [name, title] of addedJapaneseBackgrounds){
+        if(!catalog.has(name)) catalog.set(name, title);
+      }
+      return catalog;
+    }
+    if(validLinkBackgroundCatalog(data)) return linkBackgroundCatalogFromEntries(data.registered);
   } catch {
     // Use the supplied backgrounds if the saved catalog cannot be read.
   }
@@ -56,7 +78,7 @@ function mergeLinkBackgroundNames(raw, collections){
     const name = info.background;
     if(isLinkBackgroundName(name) && !registered.has(name)) registered.set(name, defaultLinkBackgroundTitle(name));
   }
-  return registered.size === originalCount ? raw : JSON.stringify(linkBackgroundCatalogEntries(registered));
+  return registered.size === originalCount ? raw : serializeLinkBackgroundCatalog(registered);
 }
 
 function linkBackgroundLabel(name, catalog = readLinkBackgroundCatalog()){
@@ -104,7 +126,7 @@ function initLinkBackgroundCatalog(panel){
   }
 
   function saveCatalog(before, catalog, status){
-    const after = JSON.stringify(linkBackgroundCatalogEntries(catalog));
+    const after = serializeLinkBackgroundCatalog(catalog);
     saveLinkEditorChanges([{key:LINK_BACKGROUNDS_STORAGE_KEY, before, after}]);
     render();
     message.textContent = status;
@@ -231,7 +253,7 @@ function initLinkBackgroundCatalog(panel){
     importButton.disabled = true;
     try {
       const data = JSON.parse((await file.text()).replace(/^\uFEFF/, ""));
-      if(data?.format !== format || ![1, 2].includes(data.version) || !validLinkBackgroundCatalog(data.registered)){
+      if(data?.format !== format || ![1, 2].includes(data.version) || !validLinkBackgroundEntries(data.registered)){
         throw new Error("背景画像タブから出力したJSONファイルを選択してください。");
       }
       if(!confirm("背景画像の登録一覧を置き換えますか？ 使用中の背景画像は残ります。")) return;

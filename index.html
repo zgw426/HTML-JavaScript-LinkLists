@@ -1334,7 +1334,7 @@ async function exportStorageBackup(mode, entries, complete){
   });
   if(complete){
     const catalog = readLinkBackgroundCatalog(entries[LINK_BACKGROUNDS_STORAGE_KEY] ?? null);
-    entries[LINK_BACKGROUNDS_STORAGE_KEY] = JSON.stringify(linkBackgroundCatalogEntries(catalog));
+    entries[LINK_BACKGROUNDS_STORAGE_KEY] = serializeLinkBackgroundCatalog(catalog);
   }
   const {fileName, content} = makeStorageBackupDownload(entries, complete, exportedAt);
   downloadTextFile(fileName, content, "application/json");

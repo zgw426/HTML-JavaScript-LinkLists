@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="280" height="144" viewBox="0 0 280 144">
+  <defs>
+    <path id="hexagon" d="M0-16 14-8 14 8 0 16-14 8-14-8Z" fill="none" stroke="#dce6df" stroke-width="0.9"/>
+    <pattern id="shells" width="28" height="48" patternUnits="userSpaceOnUse">
+      <use href="#hexagon" x="0" y="0"/>
+      <use href="#hexagon" x="28" y="0"/>
+      <use href="#hexagon" x="14" y="24"/>
+      <use href="#hexagon" x="0" y="48"/>
+      <use href="#hexagon" x="28" y="48"/>
+    </pattern>
+  </defs>
+  <rect width="280" height="144" fill="#f6f9f6"/>
+  <rect width="280" height="144" fill="url(#shells)"/>
+</svg>
