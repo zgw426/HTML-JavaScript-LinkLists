@@ -13,7 +13,7 @@ const linkBatchEditor = (() => {
     '<label>' + label + '<input type="text" data-field="' + name + '" value="' + html(value) + '"></label>';
   const cardAnchor = ({listKey, index}) => listKey + ":" + index;
   const backgroundName = name => isLinkBackgroundName(name) ? name : "";
-  const backgroundUrl = name => backgroundName(name) ? "url(" + linkBackgroundPath(name) + ")" : "";
+  const backgroundUrl = name => backgroundName(name) ? "url(" + linkBackgroundSource(name) + ")" : "";
   const backgroundStyle = name => {
     const url = backgroundUrl(name);
     return url ? ' style="--collection-background:' + url + '"' : "";
@@ -137,7 +137,9 @@ const linkBatchEditor = (() => {
     refreshLoadArrFromStorage();
     if(membership?.changesVisibility){
       loadVisibleLinkIds();
-      b1key = [...new Set([...b1key, ...membership.added])].filter(id => visibleLinkIds.includes(id));
+      const registeredIds = new Set(load_arr.map(data => data.info.ID));
+      b1key = [...new Set([...b1key, ...membership.enabled])]
+        .filter(id => registeredIds.has(id) && !membership.disabled.has(id));
       isAreaBFilterActive = true;
     }
     set_List();
@@ -165,7 +167,9 @@ const linkBatchEditor = (() => {
     collection.fields = {
       Title:row.querySelector('[data-collection-field="Title"]'),
       NOTE:row.querySelector('[data-collection-field="NOTE"]'),
-      backgroundButton:row.querySelector('[data-collection-action="choose-background"]')
+      startup:row.querySelector('[data-collection-field="startup"]'),
+      backgroundButton:row.querySelector('[data-collection-action="choose-background"]'),
+      groupButton:row.querySelector('[data-collection-action="move-group"]')
     };
     return collection;
   }
@@ -174,15 +178,18 @@ const linkBatchEditor = (() => {
     return '<div class="link_batch_add"><button type="button" data-collection-action="add">＋ リンク集を新規作成</button></div>';
   }
 
-  function renderCollection(listKey, info, checkbox = ""){
+  function renderCollection(listKey, info, checkbox = "", frequent = true){
     const background = collectionBackground(session.collections.get(listKey));
+    const startup = session.collections.get(listKey).before === null || session.visibility.get(AREA_B_VISIBILITY_STORAGE_KEY).ids.includes(info.ID);
     return '<div class="div_f1 link_batch_collection" data-edit-collection="' + listKey + '"' + backgroundStyle(background) + '>'
-      + '<span class="link_collection_drag" data-collection-drag draggable="true" title="ドラッグして並べ替え">⠿</span>'
+      + '<button type="button" class="link_collection_drag" data-collection-drag draggable="true" title="ドラッグまたは上下キーで並べ替え" aria-label="上下キーでリンク集を並べ替え">⠿</button>'
       + checkbox
       + '<button type="button" data-collection-action="delete">リンク集を削除</button>'
       + '<span data-collection-delete-status hidden> 削除予定</span>'
       + '<label>タイトル<input type="text" data-collection-field="Title" value="' + html(info.Title) + '"></label>'
       + '<label>サブタイトル<input type="text" data-collection-field="NOTE" value="' + html(info.NOTE) + '"></label>'
+      + '<label><input type="checkbox" data-collection-field="startup"' + (startup ? ' checked' : '') + (frequent ? '' : ' disabled') + '> 常時表示</label>'
+      + '<button type="button" data-collection-action="move-group">' + (frequent ? "その他へ移動" : "よく使うへ移動") + '</button>'
       + '<div class="link_collection_background"><button type="button" data-collection-action="choose-background">背景を選択</button>'
       + '<span data-collection-background-name>' + html(linkBackgroundLabel(background)) + '</span></div></div>';
   }
@@ -369,7 +376,8 @@ const linkBatchEditor = (() => {
   }
 
   function hasChanges(){
-    return !!planSidebarOrder() || [...session.collections.values()].some(collection => collection.before === null
+    return !!planSidebarOrder() || startupSelectionChanged(readSidebarStartupIds())
+      || [...session.collections.values()].some(collection => collection.before === null
       ? !collection.deleted : collection.deleted || collectionChanged(collection))
       || session.cards.some(record => record.deleted ? !!record.source
       : !matchesOriginal(record, getCardFields(record)) || readAccountEdits(record) !== null);
@@ -471,8 +479,15 @@ const linkBatchEditor = (() => {
       if(change.remove) removed.add(data.info.ID);
       else if(before === null) added.push(data.info.ID);
     }
-    const nextOrder = planSidebarOrder(removed);
-    const changesVisibility = added.length > 0 || removed.size > 0;
+    const groups = readSidebarGroups();
+    const frequent = new Set(groups[0]);
+    const originalFrequent = session.visibility.get(LINK_VISIBILITY_STORAGE_KEY).ids;
+    const startup = readSidebarStartupIds();
+    const originalStartup = session.visibility.get(AREA_B_VISIBILITY_STORAGE_KEY).ids;
+    const nextOrder = planSidebarOrder(removed, groups);
+    const changesVisibility = added.length > 0 || removed.size > 0
+      || originalFrequent.length !== frequent.size || originalFrequent.some(id => !frequent.has(id))
+      || startupSelectionChanged(startup);
     if(!changesVisibility && !nextOrder) return null;
     const changes = [];
     for(const [key, {ids, before}] of session.visibility){
@@ -482,12 +497,24 @@ const linkBatchEditor = (() => {
           changes.push({key, before, after:JSON.stringify(next)});
         }
       }else if(changesVisibility){
-        const next = [...new Set([...ids.filter(id => !removed.has(id)), ...added])];
+        const next = key === LINK_VISIBILITY_STORAGE_KEY ? [...frequent] : [...startup];
         changes.push({key, before, after:JSON.stringify(next)});
       }
     }
     const checks = [...session.visibility].map(([key, {before}]) => ({key, before}));
-    return {added, changes, checks, changesVisibility};
+    const enabled = [...startup].filter(id => !originalStartup.includes(id));
+    const disabled = new Set(originalStartup.filter(id => !startup.has(id)));
+    return {enabled, disabled, changes, checks, changesVisibility};
+  }
+
+  function readSidebarStartupIds(){
+    const checked = sidebar.querySelectorAll('[data-order-group="frequent"] [data-collection-field="startup"]:checked:enabled');
+    return new Set([...checked].map(input => session.collections.get(input.closest('[data-edit-collection]').dataset.editCollection).data.info.ID));
+  }
+
+  function startupSelectionChanged(startup){
+    const original = session.visibility.get(AREA_B_VISIBILITY_STORAGE_KEY).ids;
+    return original.length !== startup.size || original.some(id => !startup.has(id));
   }
 
   function readSidebarGroups(){
@@ -496,8 +523,7 @@ const linkBatchEditor = (() => {
         .filter(collection => !collection.deleted).map(({data}) => data.info.ID));
   }
 
-  function planSidebarOrder(removed = new Set()){
-    const groups = readSidebarGroups();
+  function planSidebarOrder(removed = new Set(), groups = readSidebarGroups()){
     const changed = groups.filter((group, index) => {
       const original = session.originalGroups[index].filter(id => !removed.has(id));
       return group.length !== original.length || group.some((id, position) => id !== original[position]);
@@ -529,10 +555,11 @@ const linkBatchEditor = (() => {
   }
 
   async function prepareDeletionBackup(collections, mode){
+    const backgroundImages = await collectBackgroundImages(collections.map(({data}) => data.info.background));
     if(collections.length === 1){
       const {data} = collections[0];
       const exported = await prepareAccountExport(data, mode);
-      return {fileName:makeJsonFileName(data), content:serializeLinkExport(exported, mode, 2)};
+      return {fileName:makeJsonFileName(data), content:serializeLinkExport(exported, mode, 2, backgroundImages)};
     }
     const entries = {};
     const ids = new Set(collections.map(({data}) => data.info.ID));
@@ -543,7 +570,7 @@ const linkBatchEditor = (() => {
     for(const key of [LINK_VISIBILITY_STORAGE_KEY, AREA_B_VISIBILITY_STORAGE_KEY]){
       entries[key] = JSON.stringify(session.visibility.get(key).ids.filter(id => ids.has(id)));
     }
-    return makeStorageBackupDownload(entries, false);
+    return makeStorageBackupDownload(entries, false, {backgroundImages});
   }
 
   async function apply(){
@@ -691,7 +718,7 @@ const linkBatchEditor = (() => {
       if(!listKey) return;
       const info = {ID:Number(listKey.slice(4)), Title:"", NOTE:""};
       session.collections.set(listKey, {data:{info, list:[]}, before:null});
-      const container = sidebar.querySelector('[data-order-group="selected"]');
+      const container = sidebar.querySelector('[data-order-group="frequent"]');
       container.closest("details").open = true;
       container.insertAdjacentHTML("beforeend", renderCollection(listKey, info));
       bindCollectionFields(container.lastElementChild).fields.Title.focus();
@@ -702,6 +729,17 @@ const linkBatchEditor = (() => {
     const row = button.closest("[data-edit-collection]");
     const key = row.dataset.editCollection;
     const collection = session.collections.get(key);
+    if(button.dataset.collectionAction === "move-group"){
+      const frequent = row.parentElement.dataset.orderGroup === "frequent";
+      const destination = sidebar.querySelector(frequent ? '[data-order-group="other"]' : '[data-order-group="frequent"]');
+      destination.parentElement.open = true;
+      destination.append(row);
+      collection.fields.startup.disabled = frequent;
+      if(frequent) collection.fields.startup.checked = false;
+      button.textContent = frequent ? "よく使うへ移動" : "その他へ移動";
+      button.focus();
+      return;
+    }
     if(button.dataset.collectionAction === "choose-background"){
       const current = session;
       const background = await chooseBackground(collectionBackground(collection));
@@ -716,7 +754,10 @@ const linkBatchEditor = (() => {
     }
     collection.deleted = !collection.deleted;
     for(const field of Object.values(collection.fields)) field.disabled = collection.deleted;
-    row.querySelector("[data-collection-drag]").draggable = !collection.deleted;
+    collection.fields.startup.disabled = collection.deleted || row.parentElement.dataset.orderGroup === "other";
+    const handle = row.querySelector("[data-collection-drag]");
+    handle.draggable = !collection.deleted;
+    handle.disabled = collection.deleted;
     row.classList.toggle("pending_delete", collection.deleted);
     row.querySelector("[data-collection-delete-status]").hidden = !collection.deleted;
     button.textContent = collection.deleted ? "元に戻す" : "リンク集を削除";
@@ -857,6 +898,20 @@ const linkBatchEditor = (() => {
       updateCollectionChoices(row.dataset.editCollection);
     });
     sidebar.addEventListener("click", handleCollectionAction);
+    sidebar.addEventListener("keydown", event => {
+      const handle = event.target.closest("[data-collection-drag]");
+      if(!handle || !session || session.saving || handle.disabled) return;
+      if(event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
+      event.preventDefault();
+      const row = handle.closest("[data-edit-collection]");
+      const rows = [...row.parentElement.children].filter(item => !item.classList.contains("pending_delete"));
+      const up = event.key === "ArrowUp";
+      const target = rows[rows.indexOf(row) + (up ? -1 : 1)];
+      if(!target) return;
+      if(up) target.before(row);
+      else target.after(row);
+      handle.focus();
+    });
     sidebar.addEventListener("dragstart", startCollectionDrag);
     sidebar.addEventListener("dragover", markCollectionDrop);
     sidebar.addEventListener("dragleave", event => {

@@ -1,7 +1,8 @@
-function serializeLinkExport(linkData, mode, indentation){
+function serializeLinkExport(linkData, mode, indentation, backgroundImages){
   const {background} = linkData.info;
   const info = {...linkData.info, background:isLinkBackgroundName(background) ? background : ""};
   const exported = {...linkData, info, iconNames:linkIcons.collectIconNames([linkData])};
+  if(backgroundImages?.has(background)) exported.backgroundImage = {name:background, svg:backgroundImages.get(background)};
   if(mode === "encrypted" || mode === "plain"){
     return JSON.stringify(exported, null, indentation);
   }

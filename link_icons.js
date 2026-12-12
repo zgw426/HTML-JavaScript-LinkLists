@@ -136,13 +136,6 @@ const linkIcons = (() => {
     storage.setItem(LINK_HIDDEN_ICONS_STORAGE_KEY, JSON.stringify([...hidden].sort()));
   }
 
-  function notifyParent(){
-    if(parent !== window){
-      parent.postMessage({type:"HTML-JavaScript-LinkLists.iconsUpdated"},
-        location.protocol === "file:" ? "*" : location.origin);
-    }
-  }
-
   function initManager(root){
     const input = root.querySelector("[data-icon-query]");
     const results = root.querySelector("[data-icon-results]");
@@ -176,7 +169,6 @@ const linkIcons = (() => {
         }
         saveLinkEditorChanges(changes);
         refresh();
-        notifyParent();
         message.textContent = name + " の登録を削除しました。";
         input.focus();
       } catch(error) {
@@ -209,7 +201,6 @@ const linkIcons = (() => {
           try {
             setAvailable(name, checkbox.checked);
             message.textContent = name + " の設定を保存しました。";
-            notifyParent();
           } catch(error) {
             checkbox.checked = !readIconNames(LINK_HIDDEN_ICONS_STORAGE_KEY).has(name);
             message.textContent = "設定を保存できませんでした。 " + error.message;
@@ -279,7 +270,6 @@ const linkIcons = (() => {
         saveLinkEditorChanges(changes);
         input.value = "";
         refresh();
-        notifyParent();
         message.textContent = "アイコン設定を取り込みました。";
       } catch(error) {
         message.textContent = "JSONを取り込めませんでした。 " + error.message;
@@ -310,7 +300,6 @@ const linkIcons = (() => {
         input.value = name;
         resetForm();
         refresh();
-        notifyParent();
         message.textContent = name + " を登録しました。";
       } catch(error) {
         message.textContent = "登録できませんでした。 " + error.message;

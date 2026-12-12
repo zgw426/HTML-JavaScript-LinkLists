@@ -1,11 +1,10 @@
 const tagManager = (() => {
   let root;
   let form;
-  let heading;
   let message;
   let refreshResults;
   let index = new Map();
-  let editingId = null;
+  const drafts = new Map();
 
   function readCollections(){
     return linkListKeys.flatMap(listKey => {
@@ -31,11 +30,7 @@ const tagManager = (() => {
     refreshResults();
   }
 
-  function openForm(id, tag){
-    editingId = id;
-    form.elements.tagName.value = tag?.key || "";
-    form.elements.tagReading.value = tag?.kana || "";
-    heading.textContent = id ? "タグを編集" : "タグを新規作成";
+  function openForm(){
     form.hidden = false;
     message.textContent = "";
     form.elements.tagName.focus();
@@ -44,7 +39,6 @@ const tagManager = (() => {
   function closeForm(){
     form.reset();
     form.hidden = true;
-    editingId = null;
   }
 
   function notifyParent(){
@@ -54,15 +48,14 @@ const tagManager = (() => {
     }
   }
 
-  function save(event){
-    event.preventDefault();
+  function saveTag(editor, editingId = null){
     const replacement = {
-      key:form.elements.tagName.value.trim(),
-      kana:form.elements.tagReading.value.trim()
+      key:editor.elements.tagName.value.trim(),
+      kana:editor.elements.tagReading.value.trim()
     };
     if(!replacement.key){
       message.textContent = "タグ名を入力してください。";
-      form.elements.tagName.focus();
+      editor.elements.tagName.focus();
       return;
     }
     try {
@@ -70,13 +63,8 @@ const tagManager = (() => {
       const id = linkTags.tagId(replacement);
       const previous = current.index.get(editingId);
       if(editingId && !previous) throw new Error("タグの登録内容が変更されました。開き直してください。");
-      if(id === editingId){
-        closeForm();
-        return;
-      }
+      if(id === editingId) return;
       if(current.index.has(id)) throw new Error("同じタグ名とよみのタグがすでにあります。");
-      if(previous?.count && !confirm("「" + linkTags.text(previous) + "」を使用している " + previous.count
-        + " 件のリンクも更新しますか？")) return;
 
       const changes = [];
       if(previous){
@@ -97,7 +85,8 @@ const tagManager = (() => {
       current.index.set(id, replacement);
       changes.push(linkTags.catalogChange(current.before, current.index));
       saveLinkEditorChanges(changes);
-      closeForm();
+      if(editingId === null) closeForm();
+      else drafts.delete(editingId);
       refresh();
       notifyParent();
       message.textContent = "タグを保存しました。";
@@ -115,7 +104,7 @@ const tagManager = (() => {
       if(!confirm("「" + linkTags.text(tag) + "」をタグ一覧から削除しますか？")) return;
       current.index.delete(id);
       saveLinkEditorChanges([linkTags.catalogChange(current.before, current.index)]);
-      if(editingId === id) closeForm();
+      drafts.delete(id);
       refresh();
       notifyParent();
       message.textContent = "タグを削除しました。";
@@ -124,35 +113,58 @@ const tagManager = (() => {
     }
   }
 
-  function renderRow(id, tag){
-    const row = document.createElement("div");
-    row.className = "tag_manager_row";
-    const name = document.createElement("span");
-    name.textContent = linkTags.text(tag);
-    const count = document.createElement("span");
-    count.textContent = tag.count + " 件のリンク";
-    const edit = document.createElement("button");
-    edit.type = "button";
-    edit.textContent = "編集";
-    edit.addEventListener("click", () => openForm(id, tag));
-    const trash = document.createElement("button");
-    trash.type = "button";
-    trash.textContent = "削除";
+  function renderCard(id, tag){
+    const card = document.createElement("li");
+    const editor = document.createElement("form");
+    editor.className = "tag_manager_card_form";
+    editor.innerHTML = `
+      <label>タグ名 <input type="text" name="tagName" required></label>
+      <label>よみ <input type="text" name="tagReading"></label>
+      <small></small>
+      <div class="tag_manager_actions">
+        <button type="submit" disabled>保存</button>
+        <button type="button">削除</button>
+      </div>`;
+    const {tagName, tagReading} = editor.elements;
+    const save = editor.querySelector('[type="submit"]');
+    const trash = editor.querySelector('[type="button"]');
+    const draft = drafts.get(id) ?? tag;
+    tagName.value = draft.key;
+    tagReading.value = draft.kana;
+    editor.querySelector("small").textContent = tag.count + " 件のリンク";
     trash.disabled = tag.count > 0;
     trash.addEventListener("click", () => remove(id));
-    row.append(name, count, edit, trash);
-    return row;
+    const updateSaveButton = () => {
+      const key = tagName.value.trim();
+      save.disabled = !key || linkTags.tagId({key, kana:tagReading.value.trim()}) === id;
+    };
+    updateSaveButton();
+    editor.addEventListener("input", () => {
+      const {value:key} = tagName;
+      const {value:kana} = tagReading;
+      if(key === tag.key && kana === tag.kana) drafts.delete(id);
+      else drafts.set(id, {key, kana});
+      updateSaveButton();
+    });
+    editor.addEventListener("submit", event => {
+      event.preventDefault();
+      if(!save.disabled) saveTag(editor, id);
+    });
+    card.append(editor);
+    return card;
   }
 
   function init(){
     root = document.getElementById("tags_panel");
     form = root.querySelector("form");
-    heading = form.querySelector("h3");
     message = root.querySelector("[data-tag-manager-message]");
-    refreshResults = linkTags.connectSearch(root, () => index, renderRow);
-    root.querySelector("[data-tag-new]").addEventListener("click", () => openForm(null));
+    refreshResults = linkTags.connectSearch(root, () => index, renderCard);
+    root.querySelector("[data-tag-new]").addEventListener("click", openForm);
     form.querySelector("[data-tag-cancel]").addEventListener("click", closeForm);
-    form.addEventListener("submit", save);
+    form.addEventListener("submit", event => {
+      event.preventDefault();
+      saveTag(form);
+    });
   }
 
   return {init, refresh};

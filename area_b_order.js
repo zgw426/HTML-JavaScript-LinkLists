@@ -1,4 +1,5 @@
 const AREA_B_ORDER_STORAGE_KEY = "HTML-JavaScript-LinkLists.areaBOrder";
+const AREA_B_OTHER_OPEN_STORAGE_KEY = "HTML-JavaScript-LinkLists.areaBOtherOpen";
 
 function readAreaBOrder(){
   try {

@@ -7,6 +7,8 @@
   <title>リンクリスト</title>
   <link rel="stylesheet" href="link_backgrounds.css">
   <script src="link_backgrounds.js"></script>
+  <script src="background/bundled-svg-data.js"></script>
+  <script src="link_background_images.js"></script>
   <script src="link_export.js"></script>
   <script src="account_crypto.js"></script>
   <script src="password_peek.js"></script>
@@ -25,6 +27,7 @@
 
 const storage = localStorage;
 const LINK_STORAGE_PREFIX = "HTML-JavaScript-LinkLists.links.";
+// Keep the existing storage and backup keys. These IDs now form the frequent group.
 const LINK_VISIBILITY_STORAGE_KEY = "HTML-JavaScript-LinkLists.visibleLinkIds";
 const AREA_B_VISIBILITY_STORAGE_KEY = "HTML-JavaScript-LinkLists.areaBVisibleLinkIds";
 const ENHANCEMENT_STORAGE_KEY = "HTML-JavaScript-LinkLists.functionEnhancement";
@@ -543,16 +546,7 @@ function saveAreaBVisibleLinkIds(linkInfoIds){
   storage.setItem(AREA_B_VISIBILITY_STORAGE_KEY, JSON.stringify(normalizedLinkInfoIds.filter(infoId => visibleLinkIds.includes(infoId))));
 }
 
-function addLinkInfoIdToVisibility(linkInfoId){
-  const normalizedLinkInfoId = normalizeLinkInfoId(linkInfoId);
-  loadVisibleLinkIds();
-  saveVisibleLinkIds(Array.from(new Set(visibleLinkIds.concat([normalizedLinkInfoId]))));
-  b1key.length = 0;
-  loadAreaBVisibleLinkIds();
-  saveAreaBVisibleLinkIds(Array.from(new Set(b1key.concat([normalizedLinkInfoId]))));
-}
-
-function isLinkInfoVisible(linkInfoId){
+function isFrequentLinkCollection(linkInfoId){
   return visibleLinkIds.includes(normalizeLinkInfoId(linkInfoId));
 }
 
@@ -602,52 +596,19 @@ function refreshAllAreas(saveDefaults = true){
   showArea100();
 }
 
-function refreshAreaBFromStorage(){
-  set_Initial();
-  loadEnhancementDataFromStorage();
-  refreshLoadArrFromStorage();
-  loadVisibleLinkIds();
-  loadAreaBVisibleLinkIds();
-  set_List();
-  showAreaB();
-}
-
-function refreshAreaBWithVisibility(nextVisibleLinkIds, nextAreaBVisibleLinkIds){
-  const allLinkInfoIds = getAllLinkInfoIds();
-  set_Initial();
-  loadEnhancementDataFromStorage();
-  refreshLoadArrFromStorage();
-  visibleLinkIds = normalizeLinkInfoIds(nextVisibleLinkIds).filter(infoId => allLinkInfoIds.includes(infoId));
-  b1key = normalizeLinkInfoIds(nextAreaBVisibleLinkIds).filter(infoId => visibleLinkIds.includes(infoId));
-  isAreaBFilterActive = true;
-  set_List();
-  showAreaB();
-}
-
 function handleLinkStorageMessage(event){
   const editorFrame = document.getElementById("iFrameArea");
   if(!editorFrame || event.source !== editorFrame.contentWindow) return;
-  if(event.data?.type === "HTML-JavaScript-LinkLists.iconsUpdated"){
-    if(location.protocol !== "file:" && event.origin !== location.origin) return;
-    showEditorIconCatalog();
-    return;
-  }
+  if(location.protocol !== "file:" && event.origin !== location.origin) return;
   if(event.data?.type === "HTML-JavaScript-LinkLists.tagsUpdated"){
-    if(location.protocol !== "file:" && event.origin !== location.origin) return;
     refreshLoadArrFromStorage();
     set_List();
-    return;
+  }else if(event.data?.type === "HTML-JavaScript-LinkLists.enhancementUpdated"){
+    loadEnhancementDataFromStorage(false);
+    area100Str = "";
+    showAreaB();
+    showArea100();
   }
-  if(event.data?.type === "HTML-JavaScript-LinkLists.reorderAreaB"){
-    reorderAreaB();
-    return;
-  }
-  if(event.data?.type !== "HTML-JavaScript-LinkLists.refreshAreaB") return;
-  if(Array.isArray(event.data["visibleLinkIds"]) && Array.isArray(event.data["areaBVisibleLinkIds"])){
-    refreshAreaBWithVisibility(event.data["visibleLinkIds"], event.data["areaBVisibleLinkIds"]);
-    return;
-  }
-  refreshAreaBFromStorage();
 }
 
 window.addEventListener("message", handleLinkStorageMessage);
@@ -924,7 +885,9 @@ async function buildJsonImportPlan(importedJsonFiles){
 
     const importedLinkData = JSON.parse(JSON.stringify(jsonData));
     const iconNames = linkIcons.collectImportedIconNames([importedLinkData]);
+    const {backgroundImage} = importedLinkData;
     delete importedLinkData.iconNames;
+    delete importedLinkData.backgroundImage;
     const sourceInfoId = normalizeLinkInfoId(importedLinkData["info"]["ID"]);
     const isValidSourceInfoId = isAssignableLinkInfoId(sourceInfoId);
     const registeredLinkData = isValidSourceInfoId ? stagedLinkDataByInfoId.get(sourceInfoId) : null;
@@ -935,7 +898,7 @@ async function buildJsonImportPlan(importedJsonFiles){
       reservedInfoIds.add(sourceInfoId);
       importPlan.push({
         "fileName": importedFile["fileName"], "kind": "link", "mode": "new",
-        "sourceInfoId": sourceInfoId, "targetInfoId": sourceInfoId, "data": importedLinkData, iconNames
+        "sourceInfoId": sourceInfoId, "targetInfoId": sourceInfoId, "data": importedLinkData, iconNames, backgroundImage
       });
       continue;
     }
@@ -964,7 +927,7 @@ async function buildJsonImportPlan(importedJsonFiles){
       reservedInfoIds.add(suggestedInfoId);
       importPlan.push({
         "fileName": importedFile["fileName"], "kind": "link", "mode": "new",
-        "sourceInfoId": sourceInfoId, "targetInfoId": suggestedInfoId, "data": importedLinkData, iconNames
+        "sourceInfoId": sourceInfoId, "targetInfoId": suggestedInfoId, "data": importedLinkData, iconNames, backgroundImage
       });
       continue;
     }
@@ -973,7 +936,7 @@ async function buildJsonImportPlan(importedJsonFiles){
       stagedLinkDataByInfoId.set(sourceInfoId, mergedLinkData);
       importPlan.push({
         "fileName": importedFile["fileName"], "kind": "link", "mode": "merge",
-        "sourceInfoId": sourceInfoId, "targetInfoId": sourceInfoId, "data": mergedLinkData, iconNames
+        "sourceInfoId": sourceInfoId, "targetInfoId": sourceInfoId, "data": mergedLinkData, iconNames, backgroundImage
       });
       continue;
     }
@@ -983,7 +946,7 @@ async function buildJsonImportPlan(importedJsonFiles){
     stagedLinkDataByInfoId.set(sourceInfoId, importedLinkData);
     importPlan.push({
       "fileName": importedFile["fileName"], "kind": "link", "mode": "overwrite",
-      "sourceInfoId": sourceInfoId, "targetInfoId": sourceInfoId, "data": importedLinkData, iconNames
+      "sourceInfoId": sourceInfoId, "targetInfoId": sourceInfoId, "data": importedLinkData, iconNames, backgroundImage
     });
   }
 
@@ -1037,6 +1000,7 @@ function restoreStorageValue(storageKey, storedValue){
 }
 
 function applyJsonImportPlan(importPlan){
+  const hadCollections = getAllLinkInfoIds().length > 0;
   loadVisibleLinkIds();
   const previousVisibleLinkIds = visibleLinkIds.slice();
   b1key.length = 0;
@@ -1052,6 +1016,8 @@ function applyJsonImportPlan(importPlan){
   storageBackup.set(LINK_REGISTERED_ICONS_STORAGE_KEY, registeredIconsBefore);
   const backgroundsBefore = storage.getItem(LINK_BACKGROUNDS_STORAGE_KEY);
   storageBackup.set(LINK_BACKGROUNDS_STORAGE_KEY, backgroundsBefore);
+  const imagesBefore = storage.getItem(LINK_BACKGROUND_IMAGES_STORAGE_KEY);
+  storageBackup.set(LINK_BACKGROUND_IMAGES_STORAGE_KEY, imagesBefore);
 
   for(let planIndex = 0; planIndex < importPlan.length; planIndex++){
     const planItem = importPlan[planIndex];
@@ -1085,7 +1051,7 @@ function applyJsonImportPlan(importPlan){
     }
 
     saveVisibleLinkIds(Array.from(new Set(previousVisibleLinkIds.concat(newInfoIds))));
-    const isFirstLinkImport = previousVisibleLinkIds.length == 0 && newInfoIds.length > 0;
+    const isFirstLinkImport = !hadCollections && newInfoIds.length > 0;
     saveAreaBVisibleLinkIds(isFirstLinkImport ? newInfoIds : previousAreaBVisibleLinkIds);
     const registeredIcons = linkIcons.mergeRegisteredIcons(registeredIconsBefore,
       importPlan.flatMap(item => item.iconNames ?? []));
@@ -1093,6 +1059,10 @@ function applyJsonImportPlan(importPlan){
     const importedLinks = importPlan.filter(item => item.kind === "link" && item.mode !== "skip").map(item => item.data);
     const backgrounds = mergeLinkBackgroundNames(backgroundsBefore, importedLinks);
     if(backgrounds !== backgroundsBefore) storage.setItem(LINK_BACKGROUNDS_STORAGE_KEY, backgrounds);
+    const images = importPlan.flatMap(item => item.backgroundImage && item.data.info.background === item.backgroundImage.name
+      ? [item.backgroundImage] : []);
+    const savedImages = mergeBackgroundImages(imagesBefore, images);
+    if(savedImages !== imagesBefore) storage.setItem(LINK_BACKGROUND_IMAGES_STORAGE_KEY, savedImages);
     return importedCount;
   } catch (error) {
     storageBackup.forEach((storedValue, storageKey) => restoreStorageValue(storageKey, storedValue));
@@ -1205,9 +1175,12 @@ function importLinkJsonFiles(files){
         if(!isValidLinkData(importedFile["jsonData"]) && !isValidEnhancementData(importedFile["jsonData"])){
           throw new Error(importedFile["fileName"] + ": invalid json");
         }
-        const {iconNames} = importedFile.jsonData;
+        const {iconNames, backgroundImage, info} = importedFile.jsonData;
         if(iconNames !== undefined && !linkIcons.validIconNames(iconNames)){
           throw new Error(importedFile.fileName + ": アイコン名の形式が正しくありません。");
+        }
+        if(backgroundImage !== undefined && (!validBackgroundImages([backgroundImage]) || backgroundImage.name !== info?.background)){
+          throw new Error(importedFile.fileName + ": 背景画像の形式が正しくありません。");
         }
       }
 
@@ -1254,12 +1227,14 @@ function getBackupStorageKeys(){
     LINK_VISIBILITY_STORAGE_KEY,
     AREA_B_VISIBILITY_STORAGE_KEY,
     AREA_B_ORDER_STORAGE_KEY,
+    AREA_B_OTHER_OPEN_STORAGE_KEY,
     ENHANCEMENT_STORAGE_KEY,
     LINK_PREVIEW_HOSTS_STORAGE_KEY,
     LINK_TAG_CATALOG_STORAGE_KEY,
     LINK_HIDDEN_ICONS_STORAGE_KEY,
     LINK_REGISTERED_ICONS_STORAGE_KEY,
     LINK_BACKGROUNDS_STORAGE_KEY,
+    LINK_BACKGROUND_IMAGES_STORAGE_KEY,
     OPERATION_LOG_STORAGE_KEY
   ];
 }
@@ -1324,6 +1299,14 @@ async function chooseStorageBackupExport(){
 
 async function exportStorageBackup(mode, entries, complete){
   const exportedAt = new Date().toISOString();
+  const backgroundNames = getBackupLinkItems(entries).map(item => item.linkData.info.background);
+  if(complete){
+    const catalog = readLinkBackgroundCatalog(entries[LINK_BACKGROUNDS_STORAGE_KEY] ?? null);
+    entries[LINK_BACKGROUNDS_STORAGE_KEY] = serializeLinkBackgroundCatalog(catalog);
+    backgroundNames.push(...catalog.keys());
+  }
+  const backgroundImages = await collectBackgroundImages(backgroundNames);
+  delete entries[LINK_BACKGROUND_IMAGES_STORAGE_KEY];
   await accountVault.run(async () => {
     for(const [key, value] of Object.entries(entries)){
       if(key.startsWith(LINK_STORAGE_PREFIX)){
@@ -1332,18 +1315,14 @@ async function exportStorageBackup(mode, entries, complete){
       }
     }
   });
-  if(complete){
-    const catalog = readLinkBackgroundCatalog(entries[LINK_BACKGROUNDS_STORAGE_KEY] ?? null);
-    entries[LINK_BACKGROUNDS_STORAGE_KEY] = serializeLinkBackgroundCatalog(catalog);
-  }
-  const {fileName, content} = makeStorageBackupDownload(entries, complete, exportedAt);
+  const {fileName, content} = makeStorageBackupDownload(entries, complete, {exportedAt, backgroundImages});
   downloadTextFile(fileName, content, "application/json");
 }
 
-function makeStorageBackupDownload(entries, complete, exportedAt = new Date().toISOString()){
+function makeStorageBackupDownload(entries, complete, {exportedAt = new Date().toISOString(), backgroundImages = new Map()} = {}){
   const iconNames = linkIcons.collectIconNames(getBackupLinkItems(entries).map(item => item.linkData));
   const backup = {format:BACKUP_FORMAT, version:complete ? BACKUP_FORMAT_VERSION : SELECTED_BACKUP_FORMAT_VERSION,
-    exportedAt, iconNames, entries};
+    exportedAt, iconNames, backgroundImages:backgroundImageEntries(backgroundImages), entries};
   const timestamp = exportedAt.slice(0, 19).replace(/:/g, "-");
   const filePrefix = complete ? "LinkLists-backup-" : "LinkLists-selected-links-";
   return {fileName:filePrefix + timestamp + "Z.json", content:JSON.stringify(backup, null, 2)};
@@ -1360,9 +1339,12 @@ function parseStorageBackup(backup){
   if(backup.iconNames !== undefined && !linkIcons.validIconNames(backup.iconNames)){
     throw new Error("アイコン名の形式が正しくありません。");
   }
+  if(backup.backgroundImages !== undefined && !validBackgroundImages(backup.backgroundImages)){
+    throw new Error("背景画像の形式が正しくありません。");
+  }
 
   const allowedKeys = new Set(backup.version === BACKUP_FORMAT_VERSION
-    ? getBackupStorageKeys()
+    ? getBackupStorageKeys().filter(key => key !== LINK_BACKGROUND_IMAGES_STORAGE_KEY)
     : [...linkListKeys.map(getLinkStorageKey), ...BACKUP_LINK_VISIBILITY_KEYS]);
   for(const [key, rawValue] of Object.entries(backup.entries)){
     if(!allowedKeys.has(key) || typeof rawValue !== "string"){
@@ -1386,6 +1368,8 @@ function parseStorageBackup(backup){
       if(!linkTags.validCatalog(value)) throw new Error("タグ一覧の形式が正しくありません。");
     }else if(key === LINK_HIDDEN_ICONS_STORAGE_KEY || key === LINK_REGISTERED_ICONS_STORAGE_KEY){
       if(!linkIcons.validIconNames(value)) throw new Error("アイコン設定の形式が正しくありません。");
+    }else if(key === AREA_B_OTHER_OPEN_STORAGE_KEY){
+      if(typeof value !== "boolean") throw new Error("リンク集の開閉設定の形式が正しくありません。");
     }else if(key === LINK_BACKGROUNDS_STORAGE_KEY){
       if(!validLinkBackgroundCatalog(value)) throw new Error("背景画像一覧の形式が正しくありません。");
     }else if(!Array.isArray(value)){
@@ -1501,6 +1485,14 @@ async function restoreImportedBackup(backup, returnToTools = false){
   if(registeredIcons !== undefined) entries[LINK_REGISTERED_ICONS_STORAGE_KEY] = registeredIcons;
   const backgrounds = mergeLinkBackgroundNames(entries[LINK_BACKGROUNDS_STORAGE_KEY], sealedLinks);
   if(backgrounds !== undefined) entries[LINK_BACKGROUNDS_STORAGE_KEY] = backgrounds;
+  const selectedBackgrounds = new Set(sealedLinks.map(linkData => linkData.info.background));
+  if(complete){
+    for(const name of readLinkBackgroundCatalog(backgrounds ?? null).keys()) selectedBackgrounds.add(name);
+  }
+  const images = (backup.backgroundImages ?? []).filter(image => selectedBackgrounds.has(image.name));
+  const currentImages = entries[LINK_BACKGROUND_IMAGES_STORAGE_KEY];
+  const savedImages = mergeBackgroundImages(currentImages, images);
+  if(savedImages !== undefined) entries[LINK_BACKGROUND_IMAGES_STORAGE_KEY] = savedImages;
   document.getElementById("inputKey").value = "";
   document.getElementById("includeAreaBUnselected").checked = false;
   restoreBackupEntries(entries);
@@ -1538,11 +1530,12 @@ async function chooseBatchJsonExport(){
 }
 
 async function exportSelectedJsonFiles(selected, mode){
+  const backgroundImages = await collectBackgroundImages(selected.map(item => item.linkData?.info.background));
   const downloads = await accountVault.run(async () => {
     const prepared = [];
     for(const item of selected){
       const content = item.linkData
-        ? serializeLinkExport(await prepareAccountExport(item.linkData, mode), mode, 2)
+        ? serializeLinkExport(await prepareAccountExport(item.linkData, mode), mode, 2, backgroundImages)
         : JSON.stringify(item.enhancementData, null, 2);
       prepared.push({fileName:item.fileName, content});
     }
@@ -1561,7 +1554,7 @@ function set_List(){
   for(let lp=0; lp < load_arr.length; lp++){
     const linkInfoId = normalizeLinkInfoId(load_arr[lp]["info"]["ID"]);
     const matchesAreaBSelection = !isAreaBFilterActive || b1key.includes(linkInfoId);
-    if (visibleLinkIds.includes(linkInfoId) && (includeAreaBUnselected || matchesAreaBSelection)) {
+    if (includeAreaBUnselected || matchesAreaBSelection) {
       const data = load_arr[lp];
       const title = data.info.Title || "（Title未設定）";
       const {listKey} = linkCollectionSources.get(data);
@@ -2276,50 +2269,37 @@ function pageReload(){ // ページ再読み込み
   window.location.reload();
 }
 
-function reorderAreaB(){
-  if(linkBatchEditor.active()) return;
-  const form = document.forms.areaB;
-  if(!form) return;
-  for(const group of form.querySelectorAll(".areaB_group_links")){
-    const ordered = orderAreaBLinks(group.children, row =>
-      normalizeLinkInfoId(row.querySelector("input[name='areaB1']").value)
-    );
-    group.append(...ordered);
-  }
-}
-
 function showAreaB()
 {
     const editing = linkBatchEditor.active();
     if(editing && linkBatchEditor.mounted()) return;
-    const startupIds = new Set(getStartupSelectedLinkIds());
     const groups = {
-        selected: {title:"起動時に選択", rows:[]},
-        unselected: {title:"起動時に未選択", rows:[]}
+        frequent: {title:"よく使う", rows:[]},
+        other: {title:"その他", rows:[]}
     };
     const orderedLinks = orderAreaBLinks(load_arr, linkData => normalizeLinkInfoId(linkData.info.ID));
     for(const data of orderedLinks){
         const linkInfo = data.info;
         const linkInfoId = normalizeLinkInfoId(linkInfo["ID"]);
-        if (!isLinkInfoVisible(linkInfoId)) {
-          continue;
-        }
         const checkedAttr = (!isAreaBFilterActive || b1key.includes(linkInfoId)) ? "checked='checked'" : "";
         const checkbox = "<input type='checkbox' name='areaB1' value='" + escapeHtml(linkInfoId) + "' " + checkedAttr;
+        const frequent = isFrequentLinkCollection(linkInfoId);
         const row = editing
-          ? linkBatchEditor.renderCollection(linkCollectionSources.get(data).listKey, linkInfo, checkbox + " disabled aria-label='リンク集の表示'>")
+          ? linkBatchEditor.renderCollection(linkCollectionSources.get(data).listKey, linkInfo, checkbox + " disabled aria-label='リンク集の表示'>", frequent)
           : "<label class='div_f1'" + linkBatchEditor.backgroundStyle(linkInfo.background) + ">" + checkbox + " onclick='selectEventFlowB(this.name, this.value, this.checked)'>"
             + escapeImportHtml(linkInfo.Title || "Title未設定") + "<BR />　<small>"
             + escapeImportHtml(linkInfo.NOTE || "") + "</small></label>";
-        const group = startupIds.has(linkInfoId) ? groups.selected : groups.unselected;
+        const group = frequent ? groups.frequent : groups.other;
         group.rows.push(row);
     }
     let wStr = "<form name='areaB' onsubmit='return false'>";
     if(editing) wStr += linkBatchEditor.renderCollectionToolbar();
     for(const [name, {title, rows}] of Object.entries(groups)){
-        if(rows.length === 0 && !(editing && name === "selected")) continue;
-        const id = "areaB_startup_" + name;
-        const open = document.getElementById(id)?.open ?? (name === "selected");
+        if(rows.length === 0 && !editing) continue;
+        const id = "areaB_group_" + name;
+        const open = name === "other"
+          ? storage.getItem(AREA_B_OTHER_OPEN_STORAGE_KEY) === "true"
+          : document.getElementById(id)?.open ?? true;
         wStr += "<details id='" + id + "' class='areaB_link_group'" + (open ? " open" : "") + ">";
         const orderGroup = editing ? " data-order-group='" + name + "'" : "";
         wStr += "<summary>" + title + "</summary><div class='areaB_group_links'" + orderGroup + ">" + rows.join("") + "</div></details>";
@@ -2344,6 +2324,16 @@ function showAreaB()
     if(editing) wStr += "</div>";
 
     document.getElementById("areaB").innerHTML = wStr;
+    document.querySelector("#areaB_group_other > summary")?.addEventListener("click", event => {
+      event.preventDefault();
+      const group = event.currentTarget.parentElement;
+      group.open = !group.open;
+      try {
+        storage.setItem(AREA_B_OTHER_OPEN_STORAGE_KEY, JSON.stringify(group.open));
+      } catch(error) {
+        console.warn("リンク集の開閉設定を保存できませんでした。", error);
+      }
+    });
 }
 
 
@@ -2377,25 +2367,8 @@ function selectEventFilterIcon(argKey){
 }
 
 
-function showEditorIconCatalog(){
-  let iconListHtml = "";
-  iconListHtml += "<p>編集フォームのicon欄を選択してから、使用するアイコンをクリックしてください。</p>";
-  iconListHtml += "<center>";
-  // アイコン情報を表示
-  for(const iconName of linkIcons.availableIcons(load_arr)){
-    iconListHtml += "<button type='button' class='div_f2' data-icon-name='" + escapeHtml(iconName) + "' onclick='selectLinkIconFromCatalog(this.dataset.iconName)'>";
-    iconListHtml += "<img src='" + escapeHtml(linkIcons.imagePath(iconName)) + "' alt='" + escapeHtml(iconName) + "' height='40'>";
-    iconListHtml += "<BR/>";
-    iconListHtml += escapeHtml(iconName);
-    iconListHtml += "</button>";
-  }
-  iconListHtml += "</center>";
-  document.getElementById("areaC").innerHTML = iconListHtml;
-}
-
 function editLinkInfo(tabName){
   hidePasswordPeek();
-  showEditorIconCatalog();
   const editorUrl = tabName === "tools" ? "make_json_js.html#tools" : "make_json_js.html";
   let editorHtml = "<iframe id='iFrameArea' title='登録情報の管理' width='100%' height='100%' src='" + editorUrl + "'></iframe>";
   document.getElementById("areaD").innerHTML = editorHtml;
@@ -2424,18 +2397,6 @@ window.addEventListener("message", async event => {
 window.addEventListener("storage", event => {
   if(event.key === LINK_PREVIEW_HOSTS_STORAGE_KEY && !document.getElementById("iFrameArea")) showAreaD();
 });
-
-function selectLinkIconFromCatalog(iconName){
-  const editorFrame = document.getElementById("iFrameArea");
-  if(editorFrame == null || editorFrame.contentWindow == null){
-    alert("編集画面の読み込み後に、もう一度アイコンを選択してください。");
-    return;
-  }
-  editorFrame.contentWindow.postMessage({
-    "type": "HTML-JavaScript-LinkLists.selectIcon",
-    "iconName": iconName
-  }, "*");
-}
 
 function showOperationLog(){
   const operationLogs = getOperationLogs();

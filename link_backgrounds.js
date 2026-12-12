@@ -103,7 +103,7 @@ function renderLinkBackgroundChoices(current, {focusCurrent = false, usage} = {}
   if(isLinkBackgroundName(current)) choices.add(current);
   return [...choices].map(name => `
     <button type="button" data-background-choice="${escapeHtml(name)}" aria-pressed="${name === current}" ${focusCurrent && name === current ? "autofocus" : ""}>
-      ${name ? `<img src="${linkBackgroundPath(name)}" alt="">` : '<span class="link_background_blank" aria-hidden="true"></span>'}
+      ${name ? `<img src="${linkBackgroundSource(name)}" alt="">` : '<span class="link_background_blank" aria-hidden="true"></span>'}
       <span>${escapeHtml(linkBackgroundLabel(name, catalog))}</span>
       ${usage ? `<small>使用中のリンク集 ${usage.get(name) ?? 0} 件</small>` : ""}
     </button>`).join("");
@@ -188,7 +188,7 @@ function initLinkBackgroundCatalog(panel){
       const image = document.createElement("img");
       image.alt = "";
       image.loading = "lazy";
-      image.src = linkBackgroundPath(name);
+      image.src = linkBackgroundSource(name);
       image.addEventListener("error", () => {
         const missing = document.createElement("small");
         missing.textContent = "画像ファイルが見つかりません";

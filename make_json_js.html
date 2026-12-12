@@ -2,128 +2,17 @@
 <head>
   <meta charset="UTF-8">
   <script src="link_backgrounds.js"></script>
-  <script src="link_export.js"></script>
+  <script src="link_background_images.js"></script>
   <script src="account_crypto.js"></script>
-  <script src="password_peek.js"></script>
   <script src="link_preview.js"></script>
   <script src="link_edit_shared.js"></script>
   <script src="link_tags.js"></script>
   <script src="tag_manager.js"></script>
   <script src="icon_catalog.json.js"></script>
   <script src="link_icons.js"></script>
-  <script src="area_b_order.js"></script>
   <style>
-    .password_toggle {
-      display: inline-flex;
-      align-items: center;
-      vertical-align: middle;
-    }
     html { height: 100%; }
     body { height: 100%; margin: 0; }
-    main {
-        height: calc(100% - 60px);
-        -js-display: flex;
-        display: -webkit-box;
-        display: -webkit-flex;
-        display: -ms-flexbox;
-        display: flex;
-        -webkit-flex-wrap: wrap;
-        -ms-flex-wrap: wrap;
-        flex-wrap: wrap;
-        padding: 0px;
-    }
-    div.areaA {
-      padding : 0px;
-      width: calc(100%);
-      height: 30px;
-      margin: 0px;
-      overflow: hidden;
-      background-color: #D3D3D3;
-    }
-    main div.areaB {
-        width: calc(20% - 10px);
-        height: calc(100% - 10px);
-        margin: 5px;
-        overflow-x: hidden;
-        background-color: #D3D3D3;
-    }
-    main div.areaC {
-        width: calc(20% - 10px);
-        height: calc(100% - 10px);
-        margin: 5px;
-        overflow-x: hidden;
-        background-color: #FFFFFF;
-    }
-    main div.areaD {
-        width: calc(60% - 10px);
-        height: calc(100% - 10px);
-        margin: 5px;
-        overflow-x: hidden;
-        background-color: #D3D3D3;
-    }
-    div.area100 {
-        width:  calc(100%);
-        height: 30px;
-        margin: 0px;
-        overflow: hidden;
-        background-color: #D3D3D3;
-    }
-    
-    .div_f0{
-        background-color : #D3D3D3;
-        clear: both;
-    }
-    
-    .div_f1{
-        padding : 5px;
-        margin-top : 5px;
-        margin-left : 5px;
-        margin-right : 5px;
-        text-align : left;
-        background-color : #ffffff;
-        cursor : pointer;
-        border : solid 1px;
-        float : none;
-        cursor: pointer;
-    }
-    .div_f2{
-        padding : 5px;
-        margin-top : 5px;
-        margin-left : 5px;
-        text-align : center;
-        background-color : #ffffff;
-        cursor : pointer;
-        border : solid 1px;
-        float : left;
-        cursor: pointer;
-    }
-    
-    .div_f3{
-        padding : 5px;
-        margin-top : 5px;
-        margin-left : 5px;
-        text-align : center;
-        background-color : #474747;
-        cursor : pointer;
-        border : solid 1px;
-        float : left;
-        cursor: pointer;
-    }
-    
-    
-    .div_url{
-        width : calc(99%);
-        padding     : 2px;
-        margin-top  : 0px;
-        margin-left : 0px;
-        text-align  : left;
-        background-color : #ffffff;
-        border : solid 1px;
-        cursor : pointer;
-        overflow : scroll;
-    
-    }
-    
     textarea{
       width: calc(90%);
     }
@@ -152,35 +41,10 @@
       display: none;
     }
 
-    .link_list_toolbar{
+    .tag_manager_actions {
       display: flex;
       flex-wrap: wrap;
-      gap: 6px;
-      align-items: center;
-      margin-bottom: 6px;
-    }
-
-    .link_list_toolbar input[type="search"]{
-      flex: 1;
-      min-width: 180px;
-    }
-
-    .active_icon_input{
-      outline: solid 3px #4169e1;
-      background-color: #fffacd;
-    }
-    
-    .tag_manager_row {
-      display: flex;
-      align-items: center;
-      flex-wrap: wrap;
-      gap: 7px;
-      padding: 6px 0;
-      border-bottom: 1px solid #ccc;
-    }
-    .tag_manager_row span:first-child {
-      flex: 1 1 12rem;
-      overflow-wrap: anywhere;
+      gap: 4px;
     }
     #tags_panel form label {
       display: block;
@@ -194,24 +58,34 @@
     #tags_panel [data-tag-results] {
       margin: 6px 0;
     }
-    .icon_manager_grid {
+    .tag_manager_card_form {
+      display: grid;
+      gap: 4px;
+      min-width: 0;
+      width: 100%;
+    }
+    #tags_panel .tag_manager_card_form label {
+      margin: 0;
+    }
+    .manager_card_grid {
       display: grid;
       grid-template-columns: repeat(auto-fill, minmax(min(100%, 150px), 1fr));
       gap: 8px;
       padding: 0;
       list-style: none;
     }
-    .icon_manager_grid li {
+    .manager_card_grid li {
       display: grid;
       justify-items: start;
       align-content: start;
       gap: 4px;
       min-width: 0;
       padding: 8px;
-      border: 1px solid #ccc;
+      border: 1px solid #000;
+      background-color: #fff;
       overflow-wrap: anywhere;
     }
-    .icon_manager_grid img {
+    .manager_card_grid img {
       width: 42px;
       height: 42px;
       object-fit: contain;
@@ -247,32 +121,16 @@
 </head>
 <body>
 <div class="editor_tabs" role="tablist" aria-label="登録情報の管理">
-  <button type="button" id="settings_tab" class="editor_tab_button active" role="tab" aria-selected="true" aria-controls="settings_panel" onclick="showEditorTab('settings')">登録済み情報の設定</button>
-  <button type="button" id="update_tab" class="editor_tab_button" role="tab" aria-selected="false" aria-controls="update_panel" onclick="showEditorTab('update')">登録内容の更新</button>
-  <button type="button" id="tags_tab" class="editor_tab_button" role="tab" aria-selected="false" aria-controls="tags_panel" onclick="showEditorTab('tags')">タグ管理</button>
+  <button type="button" id="tags_tab" class="editor_tab_button active" role="tab" aria-selected="true" aria-controls="tags_panel" onclick="showEditorTab('tags')">タグ管理</button>
   <button type="button" id="icons_tab" class="editor_tab_button" role="tab" aria-selected="false" aria-controls="icons_panel" onclick="showEditorTab('icons')">アイコン管理</button>
   <button type="button" id="backgrounds_tab" class="editor_tab_button" role="tab" aria-selected="false" aria-controls="backgrounds_panel" onclick="showEditorTab('backgrounds')">背景画像</button>
   <button type="button" id="tools_tab" class="editor_tab_button" role="tab" aria-selected="false" aria-controls="tools_panel" onclick="showEditorTab('tools')">ツールと設定</button>
 </div>
-<section id="settings_panel" class="editor_tab_panel" role="tabpanel" aria-labelledby="settings_tab">
-  <div id="link_list_buttons"></div>
-  <div id="link_storage_area">※Web StorageのJSON情報を表示※</div>
-</section>
-<section id="update_panel" class="editor_tab_panel" role="tabpanel" aria-labelledby="update_tab" hidden>
-<!--
-<HR>
-<label for="number_of_blank_cells">新規登録枠数</label>
-<input type="text" id="number_of_blank_cells" name="number_of_blank_cells" value="3">
--->
-  <div id="form_area">※Web Storageのリンク情報をフォーム形式で表示※</div>
-  <div id="savebutton_area">※更新ボタンを表示※</div>
-  <div id="message_area" role="status">※警告メッセージなどを表示※</div>
-</section>
-<section id="tags_panel" class="editor_tab_panel" role="tabpanel" aria-labelledby="tags_tab" hidden>
+<section id="tags_panel" class="editor_tab_panel" role="tabpanel" aria-labelledby="tags_tab">
   <label>タグ名・よみで検索 <input type="search" data-tag-query></label>
   <button type="button" data-tag-new>＋ タグを新規作成</button>
   <form hidden>
-    <h3></h3>
+    <h3>タグを新規作成</h3>
     <label>タグ名 <input type="text" name="tagName" required></label>
     <label>よみ <input type="text" name="tagReading"></label>
     <button type="button" data-tag-cancel>取消</button>
@@ -280,7 +138,7 @@
   </form>
   <p data-tag-manager-message role="status"></p>
   <p data-tag-status role="status"></p>
-  <div data-tag-results></div>
+  <ul class="manager_card_grid" data-tag-results></ul>
   <button type="button" data-tag-more hidden>もっと表示</button>
 </section>
 <section id="icons_panel" class="editor_tab_panel" role="tabpanel" aria-labelledby="icons_tab" hidden>
@@ -298,7 +156,7 @@
   <p>リンクの編集時に選べるアイコンを設定できます。設定は切り替えるたびに保存されます。</p>
   <p data-icon-message role="status"></p>
   <p data-icon-count role="status"></p>
-  <ul class="icon_manager_grid" data-icon-results></ul>
+  <ul class="manager_card_grid" data-icon-results></ul>
 </section>
 <section id="backgrounds_panel" class="editor_tab_panel" role="tabpanel" aria-labelledby="backgrounds_tab" hidden>
   <label>ファイル名で検索 <input type="search" data-background-query></label>
@@ -314,7 +172,7 @@
   </div>
   <p>SVGファイルはアプリの <code>background</code> フォルダに置いてください。</p>
   <p data-background-catalog-message role="status"></p>
-  <ul class="icon_manager_grid background_manager_grid" data-background-catalog></ul>
+  <ul class="manager_card_grid background_manager_grid" data-background-catalog></ul>
 </section>
 <section id="tools_panel" class="editor_tab_panel" role="tabpanel" aria-labelledby="tools_tab" hidden>
   <section>
@@ -325,6 +183,13 @@
     <h3>データ移行</h3>
     <button type="button" onclick="runEditorTool('showMigration')">データ移行</button>
   </section>
+  <details>
+    <summary>拡張設定</summary>
+    <button type="button" id="enhancement_export" onclick="exportStoredEnhancementData()">JSON出力</button>
+    <button type="button" id="enhancement_delete" onclick="deleteStoredEnhancementData()">削除</button>
+    <div id="enhancement_form"></div>
+    <p id="enhancement_status" role="status"></p>
+  </details>
   <section>
     <h3>アカウント情報の保護</h3>
     <p id="browser_trust_status" role="status"></p>
@@ -348,8 +213,6 @@
 // ストレージの定義
 const storage = localStorage;
 const LINK_STORAGE_PREFIX = "HTML-JavaScript-LinkLists.links.";
-const LINK_VISIBILITY_STORAGE_KEY = "HTML-JavaScript-LinkLists.visibleLinkIds";
-const AREA_B_VISIBILITY_STORAGE_KEY = "HTML-JavaScript-LinkLists.areaBVisibleLinkIds";
 const ENHANCEMENT_STORAGE_KEY = "HTML-JavaScript-LinkLists.functionEnhancement";
 const OPERATION_LOG_STORAGE_KEY = "HTML-JavaScript-LinkLists.operationLog";
 const DEFAULT_ORIGINAL_ID = "HTML-JavaScript-LinkLists";
@@ -365,13 +228,8 @@ function normalizeLinkInfoId(infoId){
   return Number.isFinite(numberInfoId) ? numberInfoId : infoId;
 }
 
-function normalizeLinkInfoIds(linkInfoIds){
-  return linkInfoIds.map(infoId => normalizeLinkInfoId(infoId));
-}
-
 function showEditorTab(tabName){
-  if(tabName !== "update") maskEditorPasswords();
-  for(const name of ["settings", "update", "tags", "icons", "backgrounds", "tools"]){
+  for(const name of ["tags", "icons", "backgrounds", "tools"]){
     const selected = name === tabName;
     const tab = document.getElementById(name + "_tab");
     tab.classList.toggle("active", selected);
@@ -382,6 +240,7 @@ function showEditorTab(tabName){
   if(tabName === "icons") refreshIconManager();
   if(tabName === "backgrounds") refreshBackgroundCatalog();
   if(tabName === "tools"){
+    renderEnhancementSettings();
     refreshBrowserTrustStatus();
     document.getElementById("link_preview_hosts").value = linkPreview.getAllowedHosts().join("\n");
     document.getElementById("link_preview_hosts_status").textContent = "";
@@ -428,48 +287,6 @@ async function runEditorTool(action){
   }
 }
 
-function getFirstAvailableListKey(){
-  for(let keyIndex = 0; keyIndex < linkListKeys.length; keyIndex++){
-    if(getLinkDataFromStorage(linkListKeys[keyIndex]) == null){
-      return linkListKeys[keyIndex];
-    }
-  }
-  return null;
-}
-
-function filterLinkStorageControls(){
-  const searchInput = document.getElementById("link_list_search");
-  if(searchInput == null){
-    return;
-  }
-  const searchValue = searchInput.value.trim().toLowerCase();
-  const linkControls = document.querySelectorAll(".link_storage_item");
-  for(let controlIndex = 0; controlIndex < linkControls.length; controlIndex++){
-    const searchText = linkControls[controlIndex].getAttribute("data-search-text") || "";
-    linkControls[controlIndex].style.display = searchText.includes(searchValue) ? "" : "none";
-  }
-}
-
-function createNewLinkData(){
-  const availableListKey = getFirstAvailableListKey();
-  if(availableListKey == null){
-    alert("登録可能な上限（99件）に達しているため、新規作成できません。");
-    return;
-  }
-  root_flow(availableListKey);
-}
-
-function renderLinkListButtons(){
-  let buttonsHtml = "<div class='link_list_toolbar'>";
-  buttonsHtml += "<input type='search' id='link_list_search' placeholder='Title、サブタイトルで検索' oninput='filterLinkStorageControls()'>";
-  const availableListKey = getFirstAvailableListKey();
-  const disabledAttr = availableListKey == null ? " disabled='disabled'" : "";
-  buttonsHtml += "<input type='button' value='新規作成' onclick='createNewLinkData()'" + disabledAttr + ">";
-  buttonsHtml += "</div>";
-  buttonsHtml += "<small>登録済み " + getAllLinkInfoIds().length + "件</small>";
-  document.getElementById("link_list_buttons").innerHTML = buttonsHtml;
-}
-
 function isValidLinkData(linkData){
   return linkData
     && typeof linkData === "object"
@@ -490,10 +307,6 @@ function getLinkDataFromStorage(listKey){
     console.warn("Invalid link data in Web Storage:", listKey, error);
     return null;
   }
-}
-
-function setLinkDataToStorage(listKey, linkData){
-  storage.setItem(getLinkStorageKey(listKey), JSON.stringify(linkData));
 }
 
 function isValidEnhancementData(enhancementData){
@@ -608,10 +421,6 @@ function deleteEnhancementDataFromStorage(){
   storage.removeItem(ENHANCEMENT_STORAGE_KEY);
 }
 
-function makeJsonFileName(listData){
-  return "links_" + String(listData["info"]["ID"]).padStart(2, "0") + ".json";
-}
-
 function makeEnhancementJsonFileName(){
   return "function_enhancement.json";
 }
@@ -625,17 +434,6 @@ function downloadTextFile(fileName, fileContent, contentType){
   URL.revokeObjectURL(link.href);
 }
 
-async function exportStoredLinkData(listKey, mode = "omit"){
-  const linkData = getLinkDataFromStorage(listKey);
-  if(linkData == null){
-    return;
-  }
-  const fileName = makeJsonFileName(linkData);
-  const exportData = mode === "omit" ? linkData : await requestAccountOperation("export", {data:linkData, mode});
-  downloadTextFile(fileName, serializeLinkExport(exportData, mode, 2), "application/json");
-  recordOperationLog("JSON出力", fileName);
-}
-
 function exportStoredEnhancementData(){
   const enhancementData = getEnhancementDataFromStorage();
   if(enhancementData == null){
@@ -644,109 +442,6 @@ function exportStoredEnhancementData(){
   const fileName = makeEnhancementJsonFileName();
   downloadTextFile(fileName, JSON.stringify(enhancementData, null, 2), "application/json");
   recordOperationLog("JSON出力", fileName);
-}
-
-function deleteLinkDataFromStorage(listKey){
-  storage.removeItem(getLinkStorageKey(listKey));
-}
-
-function getAllLinkInfoIds(){
-  const linkInfoIds = [];
-  for(let keyIndex = 0; keyIndex < linkListKeys.length; keyIndex++){
-    const linkData = getLinkDataFromStorage(linkListKeys[keyIndex]);
-    if(linkData != null){
-      linkInfoIds.push(normalizeLinkInfoId(linkData["info"]["ID"]));
-    }
-  }
-  return linkInfoIds;
-}
-
-function getVisibleLinkIds(){
-  const allLinkInfoIds = getAllLinkInfoIds();
-  const storedValue = storage.getItem(LINK_VISIBILITY_STORAGE_KEY);
-  if(storedValue == null){
-    return allLinkInfoIds;
-  }
-
-  try {
-    const storedIds = JSON.parse(storedValue);
-    return Array.isArray(storedIds)
-      ? normalizeLinkInfoIds(storedIds).filter(infoId => allLinkInfoIds.includes(infoId))
-      : allLinkInfoIds;
-  } catch (error) {
-    console.warn("Invalid visible link ids in Web Storage:", error);
-    return allLinkInfoIds;
-  }
-}
-
-function saveVisibleLinkIds(linkInfoIds){
-  storage.setItem(LINK_VISIBILITY_STORAGE_KEY, JSON.stringify(normalizeLinkInfoIds(linkInfoIds)));
-}
-
-function getAreaBVisibleLinkIds(){
-  const visibleLinkIds = getVisibleLinkIds();
-  const storedValue = storage.getItem(AREA_B_VISIBILITY_STORAGE_KEY);
-  if(storedValue == null){
-    return visibleLinkIds;
-  }
-
-  try {
-    const storedIds = JSON.parse(storedValue);
-    return Array.isArray(storedIds)
-      ? normalizeLinkInfoIds(storedIds).filter(infoId => visibleLinkIds.includes(infoId))
-      : visibleLinkIds;
-  } catch (error) {
-    console.warn("Invalid AreaB visible link ids in Web Storage:", error);
-    return visibleLinkIds;
-  }
-}
-
-function saveAreaBVisibleLinkIds(linkInfoIds){
-  const visibleLinkIds = getVisibleLinkIds();
-  const normalizedLinkInfoIds = normalizeLinkInfoIds(linkInfoIds);
-  storage.setItem(AREA_B_VISIBILITY_STORAGE_KEY, JSON.stringify(normalizedLinkInfoIds.filter(infoId => visibleLinkIds.includes(infoId))));
-}
-
-function addLinkInfoIdToVisibility(linkInfoId){
-  const normalizedLinkInfoId = normalizeLinkInfoId(linkInfoId);
-  saveVisibleLinkIds(Array.from(new Set(getVisibleLinkIds().concat([normalizedLinkInfoId]))));
-  saveAreaBVisibleLinkIds(Array.from(new Set(getAreaBVisibleLinkIds().concat([normalizedLinkInfoId]))));
-}
-
-function refreshParentAreas(linkInfoId){
-  try {
-    if(parent && typeof parent.addLinkInfoIdToVisibility === "function" && typeof linkInfoId !== "undefined"){
-      parent.addLinkInfoIdToVisibility(linkInfoId);
-    }
-    if(parent && typeof parent.refreshAllAreas === "function"){
-      parent.refreshAllAreas();
-    }
-  } catch (error) {
-    console.warn("Skipped parent refresh:", error);
-  }
-}
-
-function refreshParentAreaB(visibleLinkIds, areaBVisibleLinkIds){
-  try {
-    if(parent && parent !== window && typeof parent.refreshAreaBWithVisibility === "function"){
-      parent.refreshAreaBWithVisibility(visibleLinkIds, areaBVisibleLinkIds);
-      return;
-    }
-  } catch (error) {
-    console.warn("Skipped direct parent AreaB refresh:", error);
-  }
-
-  try {
-    if(parent && parent !== window){
-      parent.postMessage({
-        "type": "HTML-JavaScript-LinkLists.refreshAreaB",
-        "visibleLinkIds": visibleLinkIds,
-        "areaBVisibleLinkIds": areaBVisibleLinkIds
-      }, "*");
-    }
-  } catch (error) {
-    console.warn("Skipped parent AreaB refresh message:", error);
-  }
 }
 
 function escapeHtml(value){
@@ -758,176 +453,6 @@ function escapeHtml(value){
     .replace(/'/g, "&#39;");
 }
 
-function moveAreaBLink(listKey, offset){
-  if(offset !== -1 && offset !== 1) return;
-  const linkData = getLinkDataFromStorage(listKey);
-  if(!linkData) return;
-  const order = orderAreaBLinks(getAllLinkInfoIds(), id => id);
-  const visibleIds = getVisibleLinkIds();
-  const startupIds = new Set(getAreaBVisibleLinkIds());
-  const id = normalizeLinkInfoId(linkData.info.ID);
-  const groupOrder = order.filter(otherId => visibleIds.includes(otherId) && startupIds.has(otherId) === startupIds.has(id));
-  const index = groupOrder.indexOf(id);
-  if(index < 0 || index + offset < 0 || index + offset >= groupOrder.length) return;
-
-  const position = order.indexOf(id);
-  const nextPosition = order.indexOf(groupOrder[index + offset]);
-  [order[position], order[nextPosition]] = [order[nextPosition], order[position]];
-  try {
-    storage.setItem(AREA_B_ORDER_STORAGE_KEY, JSON.stringify(order));
-  } catch (error) {
-    alert("AreaBの並び順を保存できませんでした。");
-    return;
-  }
-
-  if(parent !== window){
-    parent.postMessage({type:"HTML-JavaScript-LinkLists.reorderAreaB"},
-      location.protocol === "file:" ? "*" : location.origin);
-  }
-  renderLinkStorageControls();
-  const suffix = offset < 0 ? "up" : "down";
-  const moveButton = document.getElementById(listKey + "_area_b_" + suffix);
-  const fallback = document.getElementById(listKey + "_area_b_" + (offset < 0 ? "down" : "up"));
-  (moveButton?.disabled ? fallback : moveButton)?.focus();
-}
-
-function renderLinkStorageControls(){
-  let controlsHtml = "";
-  const visibleLinkIds = getVisibleLinkIds();
-  const areaBVisibleLinkIds = getAreaBVisibleLinkIds();
-  const enhancementData = getEnhancementDataFromStorage();
-
-  const registeredLinks = linkListKeys.map(listKey => ({listKey, linkData:getLinkDataFromStorage(listKey)}))
-    .filter(({linkData}) => linkData != null);
-  const orderedLinks = orderAreaBLinks(registeredLinks, ({linkData}) => normalizeLinkInfoId(linkData.info.ID));
-  const groupOrders = {selected:[], unselected:[]};
-  for(const {linkData} of orderedLinks){
-    const id = normalizeLinkInfoId(linkData.info.ID);
-    if(!visibleLinkIds.includes(id)) continue;
-    const group = areaBVisibleLinkIds.includes(id) ? groupOrders.selected : groupOrders.unselected;
-    group.push(id);
-  }
-  controlsHtml += "<HR><p>左側の一覧は、同じグループ内で「上へ」「下へ」を押して並べ替えられます。</p>";
-  controlsHtml += "<form name='linkStorageControls'>";
-
-  for(const {listKey, linkData} of orderedLinks){
-    const linkInfo = linkData["info"];
-    const linkInfoId = normalizeLinkInfoId(linkInfo["ID"]);
-    const checkedAttr = visibleLinkIds.includes(linkInfoId) ? "checked='checked'" : "";
-    const areaBCheckedAttr = areaBVisibleLinkIds.includes(linkInfoId) ? "checked='checked'" : "";
-    const areaBDisabledAttr = visibleLinkIds.includes(linkInfoId) ? "" : "disabled='disabled'";
-    const searchText = (String(linkInfo["Title"] || "") + " " + String(linkInfo["NOTE"] || "")).toLowerCase();
-    controlsHtml += "<div class='div_f1 link_storage_item' data-search-text='" + escapeHtml(searchText) + "'>";
-    controlsHtml += "<input type='checkbox' name='visibleLinkInfoId' value='" + escapeHtml(linkInfoId) + "' onclick='updateVisibleLinksFromForm(this.name, this.value, this.checked)' " + checkedAttr + ">";
-    controlsHtml += " 常時表示";
-    controlsHtml += " <label><input type='checkbox' id='" + listKey + "_startup_selection' name='areaBVisibleLinkInfoId' value='" + escapeHtml(linkInfoId) + "' onclick='updateAreaBVisibleLinksFromForm(this.name, this.value, this.checked)' " + areaBCheckedAttr + " " + areaBDisabledAttr + "> 起動時に選択</label>";
-    const groupOrder = areaBVisibleLinkIds.includes(linkInfoId) ? groupOrders.selected : groupOrders.unselected;
-    const position = groupOrder.indexOf(linkInfoId);
-    const upDisabled = position <= 0 ? " disabled" : "";
-    const downDisabled = position < 0 || position === groupOrder.length - 1 ? " disabled" : "";
-    controlsHtml += " <button type='button' id='" + listKey + "_area_b_up' onclick='moveAreaBLink(\"" + listKey + "\", -1)'" + upDisabled + ">上へ</button>";
-    controlsHtml += " <button type='button' id='" + listKey + "_area_b_down' onclick='moveAreaBLink(\"" + listKey + "\", 1)'" + downDisabled + ">下へ</button>";
-    controlsHtml += " <input type='button' value='登録内容の更新' onclick='root_flow(\"" + listKey + "\")' />";
-    controlsHtml += "<HR>";    
-    controlsHtml += "<b>" + escapeHtml(linkInfo["Title"] || "（Title未設定）") + "</b>";
-    controlsHtml += " <input type='button' value='削除' onclick='deleteStoredLinkData(\"" + listKey + "\")' />";
-    controlsHtml += " <input type='button' value='JSON出力' onclick='chooseAccountExport(mode => exportStoredLinkData(\"" + listKey + "\", mode))' />";
-    controlsHtml += "<BR />　<small>" + escapeHtml(linkInfo["NOTE"] || "") + "</small>";
-
-    controlsHtml += "</div>";
-  }
-
-  if(enhancementData != null){
-    controlsHtml += "<div class='div_f1'>";
-    controlsHtml += "<b>" + makeEnhancementJsonFileName() + "</b>";
-    controlsHtml += " <input type='button' value='修正' onclick='editEnhancementData()' />";
-    controlsHtml += " <input type='button' value='削除' onclick='deleteStoredEnhancementData()' />";
-    controlsHtml += " <input type='button' value='JSON出力' onclick='exportStoredEnhancementData()' />";
-    controlsHtml += "<BR /><small>key_highlight: " + Object.keys(enhancementData["key_highlight"]).length;
-    controlsHtml += " / key_icon: " + Object.keys(enhancementData["key_icon"]).length;
-    controlsHtml += " / targetDateList: " + enhancementData["targetDateList"].length;
-    controlsHtml += " / targetWeekList: " + enhancementData["targetWeekList"].length + "</small>";
-    controlsHtml += "</div>";
-  }
-
-  controlsHtml += "</form>";
-  document.getElementById("link_storage_area").innerHTML = controlsHtml;
-  filterLinkStorageControls();
-}
-
-function updateVisibleLinksFromForm(controlName, changedValue, checked){
-  if(typeof changedValue !== "undefined"){
-    recordOperationLog("チェックボックス変更", controlName + "=" + changedValue + "____checked=" + checked);
-  }
-  const toElementArray = (elements) => elements == null ? [] : (typeof elements.length === "number" ? Array.from(elements) : [elements]);
-  const visibleCheckboxes = toElementArray(document.linkStorageControls.visibleLinkInfoId);
-  const visibleLinkInfoIds = [];
-
-  for(let index = 0; index < visibleCheckboxes.length; index++){
-    if(visibleCheckboxes[index].checked){
-      visibleLinkInfoIds.push(normalizeLinkInfoId(visibleCheckboxes[index].value));
-    }
-  }
-
-  saveVisibleLinkIds(visibleLinkInfoIds);
-  saveAreaBVisibleLinkIds(getAreaBVisibleLinkIds());
-  const latestVisibleLinkIds = getVisibleLinkIds();
-  const latestAreaBVisibleLinkIds = getAreaBVisibleLinkIds();
-  renderLinkStorageControls();
-  refreshParentAreaB(latestVisibleLinkIds, latestAreaBVisibleLinkIds);
-}
-
-function updateAreaBVisibleLinksFromForm(controlName, changedValue, checked){
-  if(typeof changedValue !== "undefined"){
-    recordOperationLog("チェックボックス変更", controlName + "=" + changedValue + "____checked=" + checked);
-  }
-  const toElementArray = (elements) => elements == null ? [] : (typeof elements.length === "number" ? Array.from(elements) : [elements]);
-  const areaBVisibleCheckboxes = toElementArray(document.linkStorageControls.areaBVisibleLinkInfoId);
-  const areaBVisibleLinkInfoIds = [];
-
-  for(let index = 0; index < areaBVisibleCheckboxes.length; index++){
-    if(areaBVisibleCheckboxes[index].checked){
-      areaBVisibleLinkInfoIds.push(normalizeLinkInfoId(areaBVisibleCheckboxes[index].value));
-    }
-  }
-
-  saveAreaBVisibleLinkIds(areaBVisibleLinkInfoIds);
-  const activeId = document.activeElement?.id;
-  renderLinkStorageControls();
-  if(activeId) document.getElementById(activeId)?.focus();
-  refreshParentAreaB(getVisibleLinkIds(), getAreaBVisibleLinkIds());
-}
-
-function deleteStoredLinkData(listKey){
-  const linkData = getLinkDataFromStorage(listKey);
-  if(linkData == null){
-    return;
-  }
-
-  const linkInfo = linkData["info"];
-  if(!confirm("「" + (linkInfo["Title"] || "Title未設定") + "」をWeb Storageから削除しますか？")){
-    return;
-  }
-
-  deleteLinkDataFromStorage(listKey);
-  const order = readAreaBOrder();
-  if(order.includes(linkInfo["ID"])){
-    storage.setItem(AREA_B_ORDER_STORAGE_KEY, JSON.stringify(order.filter(id => id !== linkInfo["ID"])));
-  }
-  saveVisibleLinkIds(getVisibleLinkIds().filter(infoId => infoId != linkInfo["ID"]));
-  saveAreaBVisibleLinkIds(getAreaBVisibleLinkIds().filter(infoId => infoId != linkInfo["ID"]));
-
-  if(currentListKey == listKey){
-    currentListKey = "";
-    set_init();
-  }
-
-  renderLinkListButtons();
-  renderLinkStorageControls();
-  refreshParentAreaB(getVisibleLinkIds(), getAreaBVisibleLinkIds());
-}
-
-// 項目-群
 function deleteStoredEnhancementData(){
   const enhancementData = getEnhancementDataFromStorage();
   if(enhancementData == null){
@@ -939,8 +464,9 @@ function deleteStoredEnhancementData(){
   }
 
   deleteEnhancementDataFromStorage();
-  set_init();
-  renderLinkStorageControls();
+  renderEnhancementSettings();
+  notifyEnhancementChanged();
+  document.getElementById("enhancement_status").textContent = "拡張設定を削除しました。";
 }
 
 function getFormElements(formElements, fieldName){
@@ -1042,27 +568,29 @@ function updateEnhancementStorageFromForm(){
 
   try {
     setEnhancementDataToStorage(enhancementData);
-    renderLinkStorageControls();
-    refreshParentAreas();
-    document.getElementById("message_area").innerHTML = "更新しました";
+    renderEnhancementSettings();
+    notifyEnhancementChanged();
+    document.getElementById("enhancement_status").textContent = "拡張設定を保存しました。";
   } catch (error) {
     console.error("Failed to update function enhancement data:", error);
-    document.getElementById("message_area").innerHTML = '<font color="red">エラーが発生し更新できませんでした</font>';
+    document.getElementById("enhancement_status").textContent = "拡張設定を保存できませんでした。";
   }
 }
 
-function editEnhancementData(){
-  set_init();
-  showEditorTab("update");
-  const enhancementData = getEnhancementDataFromStorage();
-  if(enhancementData == null){
-    document.getElementById("message_area").innerHTML = "Web Storage に " + makeEnhancementJsonFileName() + " がありません。";
-    return;
-  }
+function notifyEnhancementChanged(){
+  if(parent !== window) parent.postMessage({type:"HTML-JavaScript-LinkLists.enhancementUpdated"},
+    location.protocol === "file:" ? "*" : location.origin);
+}
+
+function renderEnhancementSettings(){
+  const stored = getEnhancementDataFromStorage();
+  document.getElementById("enhancement_export").disabled = !stored;
+  document.getElementById("enhancement_delete").disabled = !stored;
+  document.getElementById("enhancement_status").textContent = "";
+  const enhancementData = stored ?? {key_highlight:{}, key_icon:{}, targetDateList:[], targetWeekList:[], operationLogMax:DEFAULT_OPERATION_LOG_MAX};
 
   let formHtml = "";
-  formHtml += '<form name="enhancementDataForm" action="" onsubmit="">';
-  formHtml += "<h3>" + makeEnhancementJsonFileName() + "</h3>";
+  formHtml += '<form name="enhancementDataForm" onsubmit="updateEnhancementStorageFromForm(); return false;">';
   formHtml += "<h4>originalId</h4>";
   formHtml += makeInputCell("originalId", getValidatedOriginalId(enhancementData["originalId"]), 40);
   formHtml += "<h4>operationLogMax</h4>";
@@ -1087,29 +615,11 @@ function editEnhancementData(){
   formHtml += "<table><tr><th>曜日</th><th>アイコン</th><th>テキスト</th></tr>";
   formHtml += makeEnhancementListRows(enhancementData["targetWeekList"], ["targetWeek", "targetWeekIcon", "targetWeekText"], 3);
   formHtml += "</table>";
-  formHtml += "</form>";
+  formHtml += '<button type="submit">保存</button></form>';
 
-  document.getElementById("form_area").innerHTML = formHtml;
-  document.getElementById("savebutton_area").innerHTML = '<input type="button" value="Web Storage更新" onclick="updateEnhancementStorageFromForm();" />';
+  document.getElementById("enhancement_form").innerHTML = formHtml;
 }
 
-const itemDefinitions = [
-  {"item": "icon"   , "line_flg": 0, "mustFlg": "OPTION"},
-  {"item": "kana"    , "line_flg": 0, "mustFlg": "MUST"},
-  {"item": "Name"    , "line_flg": 0, "mustFlg": "MUST"},
-  {"item": "URL"     , "line_flg": 0, "mustFlg": "MUST"},
-  {"item": "accounts", "line_flg": 3, "mustFlg": "OPTION"},
-  {"item": "category", "line_flg": 1, "mustFlg": "MUST"},
-  {"item": "note"    , "line_flg": 2, "mustFlg": "OPTION"},
-];
-
-const BLANK_ACCOUNT_ROW_COUNT = 2;
-
-// 更新対象のWeb Storage情報
-let currentListKey = "";
-let isCreatingNewLinkData = false;
-let editorRevision = 0;
-let editorStoredValue = null;
 let nextAccountRequestId = 0;
 const pendingAccountRequests = new Map();
 
@@ -1132,459 +642,10 @@ window.addEventListener("message", event => {
   if(event.data.error) request.reject(new Error(event.data.error));
   else request.resolve(event.data.result);
 });
-let activeIconInput = null;
-
-// 更新対象のjson変数
-let targetList = "";
-let targetInfo = "";
-
-
-function set_form_cell(formFlg, lineFlg, element, itemValue, mustFlag){
-  // 1項目の入力フォームを作る
-  let fieldHtml = "";
-  //fieldHtml+= "<div>";
-  fieldHtml+= '<label for="'+element+'">'+element+'</label>';
-  if(lineFlg == 0){
-    const iconInputAttributes = element == "icon" ? ' onfocus="setActiveIconInput(this)" onclick="setActiveIconInput(this)"' : "";
-    fieldHtml+= '<input type="text" id="'+element+'" name="'+element+'" value="'+ escapeHtml(itemValue) +'" size="100%"'+iconInputAttributes+' >';
-  }else if(lineFlg == 1){
-    fieldHtml+= '<textarea id="'+element+'" name="'+element+'" cols="50" rows="7">'+ escapeHtml(itemValue) +'</textarea>';
-  }else{
-    fieldHtml+= '<textarea id="'+element+'" name="'+element+'" cols="100%" rows="5">'+ escapeHtml(itemValue) +'</textarea>';
-  }
-  //fieldHtml+= '</div>';
-
-  if(mustFlag=="MUST"){
-    fieldHtml = "<font color='red'>" +fieldHtml+ "</font>";
-  }
-
-  return(fieldHtml);
-}
-
-function setActiveIconInput(iconInput){
-  const iconInputs = document.querySelectorAll('input[name="icon"]');
-  for(let iconIndex = 0; iconIndex < iconInputs.length; iconIndex++){
-    iconInputs[iconIndex].classList.remove("active_icon_input");
-  }
-  activeIconInput = iconInput;
-  activeIconInput.classList.add("active_icon_input");
-  document.getElementById("message_area").innerHTML = "アイコンの入力先を選択しました。左の一覧からアイコンをクリックしてください。";
-}
-
-function applyIconCatalogSelection(iconName){
-  if(activeIconInput == null || !document.contains(activeIconInput)){
-    document.getElementById("message_area").innerHTML = '<font color="red">先に変更するicon欄を選択してください</font>';
-    return false;
-  }
-  activeIconInput.value = iconName;
-  document.getElementById("message_area").innerHTML = escapeHtml(iconName) + " を設定しました";
-  return true;
-}
-
-function handleIconCatalogMessage(event){
-  if(event.source !== parent || !event.data || event.data["type"] != "HTML-JavaScript-LinkLists.selectIcon"){
-    return;
-  }
-  const iconName = String(event.data["iconName"] || "");
-  if(!linkIcons.isIconName(iconName)){
-    document.getElementById("message_area").innerHTML = '<font color="red">無効なアイコン名です</font>';
-    return;
-  }
-  applyIconCatalogSelection(iconName);
-}
-
-window.addEventListener("message", handleIconCatalogMessage);
-
-function getLinkAccounts(linkItem){
-  const accounts = [];
-  if(linkItem && Array.isArray(linkItem["accounts"])){
-    for(let accountIndex = 0; accountIndex < linkItem["accounts"].length; accountIndex++){
-      const account = linkItem["accounts"][accountIndex];
-      if(account && (account["accountId"] || account["password"])){
-        accounts.push({
-          "accountId": account["accountId"] || "",
-          "password": account["password"] || "",
-          "description": typeof account["description"] === "string" ? account["description"] : ""
-        });
-      }
-    }
-  }
-  if(linkItem && (linkItem["accountId"] || linkItem["password"])){
-    accounts.push({
-      "accountId": linkItem["accountId"] || "",
-      "password": linkItem["password"] || ""
-    });
-  }
-  return accounts;
-}
-
-function toggleEditorPassword(button){
-  setEditorPasswordVisible(button, button.getAttribute("aria-pressed") === "false");
-}
-
-function setEditorPasswordVisible(button, visible){
-  const field = button.previousElementSibling.querySelector('input[name="password"]');
-  field.type = visible ? "text" : "password";
-  button.setAttribute("aria-pressed", String(visible));
-  button.title = visible ? "パスワードを隠す" : "パスワードを表示";
-  button.innerHTML = renderPasswordEye(visible);
-}
-
-function maskEditorPasswords(){
-  for(const button of document.querySelectorAll(".password_toggle[aria-pressed='true']")){
-    setEditorPasswordVisible(button, false);
-  }
-}
-
-function setAccountFormCells(linkItem){
-  const accounts = getLinkAccounts(linkItem);
-  const rowCount = accounts.length + BLANK_ACCOUNT_ROW_COUNT;
-  let fieldHtml = "<fieldset>";
-  fieldHtml += "<legend>accounts</legend>";
-  for(let accountIndex = 0; accountIndex < rowCount; accountIndex++){
-    const account = accounts[accountIndex] || {"accountId": "", "password": ""};
-    fieldHtml += '<div>account ' + (accountIndex + 1) + '</div>';
-    fieldHtml += '<label>accountId ';
-    fieldHtml += '<input type="text" name="accountId" value="' + escapeHtml(account["accountId"]) + '" size="45" >';
-    fieldHtml += '</label> <label>password ';
-    fieldHtml += '<input type="password" name="password" autocomplete="off" value="' + escapeHtml(account["password"]) + '" size="45" >';
-    fieldHtml += '</label> <button type="button" class="password_toggle" aria-label="パスワードの表示" aria-pressed="false" title="パスワードを表示" onclick="toggleEditorPassword(this)">';
-    fieldHtml += renderPasswordEye() + '</button><br>';
-    fieldHtml += '<label>アカウントの説明（任意） ';
-    fieldHtml += '<input type="text" name="accountDescription" value="' + escapeHtml(account["description"] || "") + '" size="45"></label>';
-    fieldHtml += "<BR />";
-  }
-  fieldHtml += "</fieldset>";
-  return fieldHtml;
-}
-
-function setLinkInfoFormCells(linkInfo){
-  let fieldHtml = "<fieldset>";
-  fieldHtml += "<legend>link info</legend>";
-  fieldHtml += '<font color="red"><label for="linkInfoTitle">Title</label></font>';
-  fieldHtml += '<input type="text" id="linkInfoTitle" name="linkInfoTitle" value="' + escapeHtml(linkInfo["Title"] || "") + '" size="100%" required>';
-  fieldHtml += "<BR />";
-  fieldHtml += '<label for="linkInfoNote">サブタイトル</label>';
-  fieldHtml += '<input type="text" id="linkInfoNote" name="linkInfoNote" value="' + escapeHtml(linkInfo["NOTE"] || "") + '" size="100%" >';
-  fieldHtml += "</fieldset>";
-  return fieldHtml;
-}
-
-function renderLinkCollectionOptions(currentKey, currentInfo){
-  const collections = linkListKeys.flatMap(listKey => {
-    if(listKey === currentKey) return [{listKey, info:currentInfo}];
-    const data = getLinkDataFromStorage(listKey);
-    return data ? [{listKey, info:data.info}] : [];
-  });
-  return collections.map(({listKey, info}) => {
-    const isCurrent = listKey === currentKey;
-    const title = info.Title || "（Title未設定）";
-    const subtitle = info.NOTE ? " — " + info.NOTE : "";
-    return '<option value="' + listKey + '"' + (isCurrent ? ' selected' : '') + '>'
-      + escapeHtml(title + subtitle + (isCurrent ? "（現在の所属先）" : "")) + '</option>';
-  }).join("");
-}
-
-function set_form_flow(itemDefinitions, listItem){
-  // 指定データをもとにフォームを作る。指定データがなければ値は空になる
-  let formHtml = "";
-  let itemValue = "";
-  let categoryText = "";
-  for (const definitionIndex in itemDefinitions) {
-    let formFlg = 1;
-    let lineFlg = Number(itemDefinitions[definitionIndex]["line_flg"]);
-    let itemName = itemDefinitions[definitionIndex]["item"];
-    let mustFlag  = itemDefinitions[definitionIndex]["mustFlg"];
-
-    let itemNo = Number(definitionIndex) + 1;
-    if(definitionIndex == 0){
-      formFlg = 0;
-    }else if(itemNo == itemDefinitions.length){
-      formFlg = -1;
-    }
-
-    if(itemName == "accounts"){
-      formHtml += setAccountFormCells(listItem);
-      formHtml += "<BR />";
-      continue;
-    }
-
-    itemValue = listItem[itemName];
-    if(itemName === "icon") itemValue = linkIcons.iconName(itemValue);
-
-    if (typeof itemValue === "undefined"){
-      itemValue = "";
-    }else  if (typeof itemValue === "object"){
-      categoryText = "";
-      for(const cell in itemValue){
-        if (itemValue[cell]["key"] != ""){
-          categoryText += '"'+itemValue[cell]["key"]+'": "'+itemValue[cell]["kana"] + '"\n';
-        }
-      }
-      categoryText = categoryText.trim();  // 最後の改行コードを削除
-      itemValue = categoryText;
-    }
-    //formHtml += "<div class='div_f2'>";
-    //console.log( "DEBUG " + itemName +", "+ mustFlag);
-    formHtml += set_form_cell(formFlg, lineFlg, itemName, itemValue, mustFlag);
-    formHtml += "<BR />";
-    //formHtml += "</div>";
-  }
-  return(formHtml);
-}
-
-
-async function updateLinkStorageFromForm(button){
-  const isNewLinkData = isCreatingNewLinkData;
-  const listKey = isNewLinkData && getLinkDataFromStorage(currentListKey) != null
-    ? getFirstAvailableListKey() : currentListKey;
-  const message = document.getElementById("message_area");
-  if(listKey == null){
-    message.textContent = "空き番号がないため更新できませんでした";
-    return;
-  }
-  const reassigned = listKey !== currentListKey;
-  const linkData = {
-    "info": {
-      ...targetInfo,
-      "ID": reassigned ? Number(listKey.slice(4)) : normalizeLinkInfoId(targetInfo["ID"])
-    },
-    "list": []
-  };
-  let currentItem = {};
-  let currentAccounts = [];
-  let currentAccount = {};
-  let destinationKey = listKey;
-  let rowIndex = 0;
-  const destinations = [];
-  let shouldWrite = true;
-  let fieldName = "";
-  let fieldValue= "";
-
-  const formElements = document.forms.linklist;
-
-  for(let formIndex = 0; formIndex < formElements.length; formIndex++){
-    fieldName = formElements.elements.item(formIndex).name;
-    fieldValue= formElements.elements.item(formIndex).value;
-
-    switch (fieldName){
-      case "linkInfoTitle":
-        linkData["info"]["Title"] = fieldValue;
-        break;
-      case "linkInfoNote":
-        linkData["info"]["NOTE"] = fieldValue;
-        break;
-      case "linkCollection":
-        destinationKey = fieldValue;
-        break;
-      case "icon":
-        currentItem = {...targetList[rowIndex++]};
-        delete currentItem.accounts;
-        currentAccounts = [];
-        currentAccount = {};
-        currentItem.icon = linkIcons.iconName(fieldValue);
-        break;
-      case "kana":
-        currentItem[fieldName] = fieldValue;
-        break;
-      case "Name":
-        currentItem[fieldName] = fieldValue;
-        if(fieldValue == "") shouldWrite = false;
-        break;
-      case "URL":
-        currentItem[fieldName] = fieldValue;
-        break;
-      case "accountId":
-        if(fieldValue != ""){
-          currentAccount["accountId"] = fieldValue;
-        }
-        break;
-      case "password":
-        if(fieldValue != ""){
-          currentAccount["password"] = fieldValue;
-        }
-        break;
-      case "accountDescription":
-        if(fieldValue.trim() != ""){
-          currentAccount["description"] = fieldValue.trim();
-        }
-        if(currentAccount["accountId"] || currentAccount["password"]){
-          currentAccounts.push(currentAccount);
-        }
-        currentAccount = {};
-        break;
-      case "category":
-        currentItem[fieldName] = parseCategoryInput(fieldValue);
-        break;
-      case "note":
-        currentItem[fieldName] = fieldValue;
-        if(currentAccounts.length > 0){
-          currentItem["accounts"] = currentAccounts;
-        }
-        if(shouldWrite){
-          linkData["list"].push(currentItem);
-          destinations.push(destinationKey);
-        }
-        destinationKey = listKey;
-        currentAccounts = [];
-        currentAccount = {};
-        shouldWrite = true;
-        break;
-    }
-  }
-
-  linkData["info"]["Title"] = linkData["info"]["Title"].trim();
-  if(linkData["info"]["Title"] == ""){
-    document.getElementById("message_area").innerHTML = '<font color="red">Titleを入力してください</font>';
-    document.getElementById("linkInfoTitle").focus();
-    return;
-  }
-
-  button.disabled = true;
-  formElements.inert = true;
-  try {
-    const revision = editorRevision;
-    const storageKey = getLinkStorageKey(listKey);
-    const expectedValue = isNewLinkData ? null : editorStoredValue;
-    const moveTargets = new Map();
-    for(const key of new Set(destinations)){
-      if(key === listKey) continue;
-      const targetStorageKey = getLinkStorageKey(key);
-      const before = storage.getItem(targetStorageKey);
-      const data = linkListKeys.includes(key) && getLinkDataFromStorage(key);
-      if(!data) throw new Error("移動先のリンク集が見つかりません。設定一覧から開き直してください。");
-      moveTargets.set(key, {key:targetStorageKey, before, data});
-    }
-    const encrypted = await requestAccountOperation("seal", {listKey, data:linkData});
-    if(revision !== editorRevision) return;
-    const moveMessages = [];
-    encrypted.list = encrypted.list.filter((item, index) => {
-      const target = moveTargets.get(destinations[index]);
-      if(!target) return true;
-      target.data.list.push(item);
-      moveMessages.push("「" + item.Name + "」を「" + (target.data.info.Title || "（Title未設定）") + "」に移動しました。");
-      return false;
-    });
-    const after = JSON.stringify(encrypted);
-    saveLinkEditorChanges([{key:storageKey, before:expectedValue, after},
-      ...Array.from(moveTargets.values(), ({key, before, data}) => ({key, before, after:JSON.stringify(data)}))]);
-    currentListKey = listKey;
-    editorStoredValue = after;
-    if(isNewLinkData){
-      addLinkInfoIdToVisibility(linkData["info"]["ID"]);
-    }
-    renderLinkListButtons();
-    renderLinkStorageControls();
-    refreshParentAreaB(getVisibleLinkIds(), getAreaBVisibleLinkIds());
-    isCreatingNewLinkData = false;
-    linkData.list = linkData.list.filter((_, index) => destinations[index] === listKey);
-    renderLinkEditorForm(listKey, linkData);
-    message.textContent = moveMessages.join(" ") || (reassigned
-      ? "編集中の内部IDが使用されたため、別の空きIDを割り当てて更新しました"
-      : "更新しました");
-  } catch (error) {
-    console.error("Failed to update Web Storage:", error);
-    message.textContent = "更新できませんでした。 " + error.message;
-  } finally {
-    button.disabled = false;
-    formElements.inert = false;
-  }
-}
-
-
-function set_init(){
-  maskEditorPasswords();
-  editorRevision++;
-  document.getElementById("form_area").innerHTML = "";
-  document.getElementById("message_area").innerHTML = "";
-  activeIconInput = null;
-  document.getElementById("savebutton_area").innerHTML = "";  // 更新ボタンを消す
-}
-
-function makeEmptyLinkData(selectedListKey){
-  const infoId = Number(selectedListKey.replace("list", ""));
-  return {
-    "info": {
-      "Title": "",
-      "ID": infoId,
-      "NOTE": ""
-    },
-    "list": []
-  };
-}
-
-
-async function root_flow(selectedListKey){
-  set_init();  // 初期値設定
-  showEditorTab("update");
-  const revision = editorRevision;
-  currentListKey = selectedListKey;
-  const storageKey = getLinkStorageKey(selectedListKey);
-  let storedValue = storage.getItem(storageKey);
-
-  let targetData = getLinkDataFromStorage(selectedListKey);
-  isCreatingNewLinkData = targetData == null;
-  if(targetData == null){
-    targetData = makeEmptyLinkData(selectedListKey);
-  }else if(targetData.list.some(item => item.encryptedAccounts || accountVault.plaintext(item).length)){
-    try {
-      const opened = await requestAccountOperation("open", {listKey:selectedListKey, storedValue, data:targetData});
-      targetData = opened.data;
-      storedValue = opened.storedValue;
-    } catch (error) {
-      if(revision === editorRevision) document.getElementById("message_area").textContent = error.message;
-      return;
-    }
-  }
-  if(revision !== editorRevision) return;
-  editorStoredValue = storedValue;
-  renderLinkEditorForm(selectedListKey, targetData);
-}
-
-function renderLinkEditorForm(listKey, targetData){
-  let wStr = '<form name="linklist" onsubmit="return false">';
-  targetList = targetData["list"];
-  targetInfo = targetData["info"];
-  activeIconInput = null;
-  wStr += setLinkInfoFormCells(targetInfo);
-  wStr += "<HR />";
-
-  const collectionOptions = renderLinkCollectionOptions(listKey, targetInfo);
-  for (const item of targetList) {
-    wStr += '<label>所属するリンク集 <select name="linkCollection">' + collectionOptions + '</select></label><br>';
-    wStr += set_form_flow(itemDefinitions, item);
-    wStr += "<HR />";
-  }
-
-  // 新規登録用のフォーム枠を作る数を取得する
-  //const LPMAX = Number(document.getElementById("number_of_blank_cells").value);
-  const LPMAX = 3;
-  
-  for(let step = 0; step < LPMAX; step++) {
-    // 各値が空白のフォームを作る
-    wStr += set_form_flow(itemDefinitions, "NONE");
-    wStr += "<HR />";
-  }
-
-  wStr += '</form>';
-  wStr += '<input type="button" value="Web Storage更新" onclick="updateLinkStorageFromForm(this);" />';
-
-  document.getElementById("form_area").innerHTML = wStr;
-}
-
-
-
-
-// ----------------------------------- //
-// ROOT FLOW
-
-renderLinkListButtons();
-set_init();  // 初期値設定
-renderLinkStorageControls();
 tagManager.init();
 const refreshIconManager = linkIcons.initManager(document.getElementById("icons_panel"));
 const refreshBackgroundCatalog = initLinkBackgroundCatalog(document.getElementById("backgrounds_panel"));
-showEditorTab(location.hash === "#tools" ? "tools" : "settings");
+showEditorTab(location.hash === "#tools" ? "tools" : "tags");
 
 </script>
 </body>

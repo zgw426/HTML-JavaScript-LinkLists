@@ -22,17 +22,6 @@ function saveLinkEditorChanges(changes){
   }
 }
 
-function parseCategoryInput(categoryInput){
-  const categoryList = [];
-  for(const line of categoryInput.split("\n")){
-    const [, key, , kana = ""] = line.split('"');
-    if(key){
-      categoryList.push({key, kana:kana ? kana[0].normalize("NFD")[0] + kana.slice(1) : ""});
-    }
-  }
-  return categoryList;
-}
-
 function openLinkPicker(dialog){
   function clickedBackdrop(event){
     if(event.target !== dialog) return false;
