@@ -94,3 +94,24 @@
 .link_icon_dialog [data-icon-clear] {
     align-self: flex-start;
 }
+[data-search-icon-drag] {
+    cursor: grab;
+}
+.areaB_search_icons {
+    display: flex;
+    flex-wrap: wrap;
+}
+.areaB_search_icons [data-search-icon-drag] {
+    border: 0;
+    padding: 0;
+    background: transparent;
+}
+.search_icon_dragging {
+    opacity: .6;
+}
+[data-search-icon-drop="before"] {
+    box-shadow: -3px 0 #1768bb;
+}
+[data-search-icon-drop="after"] {
+    box-shadow: 3px 0 #1768bb;
+}

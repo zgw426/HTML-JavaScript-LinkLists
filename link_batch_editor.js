@@ -118,7 +118,9 @@ const linkBatchEditor = (() => {
     const tags = linkTags.buildIndex(load_arr, catalog.tags);
     const iconChoices = linkIcons.availableIcons(load_arr);
     const originalOrder = orderAreaBLinks(load_arr, data => data.info.ID).map(data => data.info.ID);
-    session = {collections, tagFilters, visibility, catalog, tags, iconChoices, originalOrder, cards:[], mounted:false, saving:false};
+    loadEnhancementDataFromStorage(false);
+    const searchIcons = {before:storage.getItem(ENHANCEMENT_STORAGE_KEY), data:getEnhancementDataFromStorage() ?? JSON.parse(defaultEnhancementSnapshot), order:Object.keys(key_icon)};
+    session = {collections, tagFilters, visibility, catalog, tags, iconChoices, originalOrder, searchIcons, cards:[], mounted:false, saving:false};
     setEditing(true);
     status.textContent = "";
     if(document.getElementById("iFrameArea")) showAreaC(1, tagFilters);
@@ -156,6 +158,7 @@ const linkBatchEditor = (() => {
     showAreaB();
     sidebar.scrollTop = scrollTop;
     if(!session) return;
+    bindSearchIconOrder(sidebar.querySelector("#areaB_search_icons"));
     for(const row of sidebar.querySelectorAll("[data-edit-collection]")){
       bindCollectionFields(row);
     }
@@ -376,11 +379,15 @@ const linkBatchEditor = (() => {
   }
 
   function hasChanges(){
-    return !!planSidebarOrder() || startupSelectionChanged(readSidebarStartupIds())
+    return !!planSidebarOrder() || searchIconOrderChanged() || startupSelectionChanged(readSidebarStartupIds())
       || [...session.collections.values()].some(collection => collection.before === null
       ? !collection.deleted : collection.deleted || collectionChanged(collection))
       || session.cards.some(record => record.deleted ? !!record.source
       : !matchesOriginal(record, getCardFields(record)) || readAccountEdits(record) !== null);
+  }
+
+  function searchIconOrderChanged(){
+    return !sameSearchIconOrder(readSearchIconOrder(sidebar.querySelector("#areaB_search_icons")), session.searchIcons.order);
   }
 
   function readCard(record){
@@ -581,6 +588,9 @@ const linkBatchEditor = (() => {
       const positions = new Map();
       const appendedPositions = new Map();
       const membership = planMembership(changed);
+      const searchIconChange = searchIconOrderChanged()
+        ? makeSearchIconOrderChange(session.searchIcons.before, session.searchIcons.data, readSearchIconOrder(sidebar.querySelector("#areaB_search_icons")))
+        : null;
       const drafts = [...changed].map(([listKey, change]) => ({listKey, ...session.collections.get(listKey), ...change}));
       const deletions = drafts.filter(draft => draft.remove);
       const tagChange = drafts.some(draft => draft.remove || draft.replacements.size || draft.appended.length)
@@ -588,7 +598,7 @@ const linkBatchEditor = (() => {
       const tagChecks = tagChange ? [tagChange] : [];
       validateLinkEditorChanges([
         ...drafts.map(({listKey, before}) => ({key:getLinkStorageKey(listKey), before})),
-        ...(membership?.checks || []), ...tagChecks
+        ...(membership?.checks || []), ...tagChecks, ...(searchIconChange ? [searchIconChange] : [])
       ]);
       session.saving = true;
       sidebar.inert = area.inert = applyButton.disabled = cancelButton.disabled = true;
@@ -631,6 +641,7 @@ const linkBatchEditor = (() => {
           changes.push({key:getLinkStorageKey(listKey), before, after:JSON.stringify(saved)});
         }
         changes.push(...(membership?.changes || []));
+        if(searchIconChange) changes.push(searchIconChange);
         if(tagChange && tagChange.before !== tagChange.after) changes.push(tagChange);
         validateLinkEditorChanges([...changes, ...(membership?.checks || []), ...tagChecks]);
         if(backup) downloadTextFile(backup.fileName, backup.content, "application/json");
@@ -651,7 +662,8 @@ const linkBatchEditor = (() => {
         }
       }
       for(const [anchor, position] of appendedPositions) positions.set(anchor, position);
-      finish(changed.size || membership ? "変更を反映しました。" : "編集を終了しました。", scroll, positions, membership);
+      if(searchIconChange) loadEnhancementDataFromStorage(false);
+      finish(changed.size || membership || searchIconChange ? "変更を反映しました。" : "編集を終了しました。", scroll, positions, membership);
     } catch(error) {
       status.textContent = error.message;
       restoreScroll(scroll);

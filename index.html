@@ -16,6 +16,7 @@
   <script src="link_preview.js"></script>
   <script src="link_edit_shared.js"></script>
   <script src="link_tags.js"></script>
+  <script src="search_icon_order.js"></script>
   <script src="link_batch_editor.js"></script>
   <script src="area_b_order.js"></script>
   <script src="icon_catalog.json.js"></script>
@@ -2214,14 +2215,16 @@ function showAreaB()
     wStr += "<HR>";
     wStr += "<center><input type='button' class='areaB_settings_button' value='リンク集の管理' onclick='editLinkInfo()'"
       + (editing ? " disabled" : "") + " /></center>";
+    if(editing) wStr += "</div>";
 
     //------------//
     //フィルター用アイコンを描画
     wStr += "<HR>";
-    wStr += addFilterIconOnAreaB();
+    wStr += addFilterIconOnAreaB(editing);
 
     //------------//
     //イベント情報を表示
+    if(editing) wStr += "<div inert>";
     wStr += "<BR clear='all' />";
     wStr += "<HR>";
     wStr += checkEventMsg(targetDateList);
@@ -2242,17 +2245,25 @@ function showAreaB()
 }
 
 
-function addFilterIconOnAreaB(){
+function addFilterIconOnAreaB(editing){
   //アイコンを使ったフィルタ用のキーのアイコンを表示する
   let filterHtml = "";
-  filterHtml += "<form name='areaB-FilterIcon'>";
-  for (let key in key_icon) {
+  filterHtml += "<div id='areaB_search_icons' class='areaB_search_icons'>";
+  for(const key of Object.keys(key_icon)){
       const src = linkIcons.isIconName(key) ? linkIcons.imagePath(key) : "icon/" + key;
-      filterHtml += "<div class='div_f2'>";
-      filterHtml += "<img src='" + escapeHtml(src) + "' alt='"+escapeHtml(key_icon[key])+"' data-filter-icon='"+escapeHtml(key)+"' width='60px' height='60px' onclick='selectEventFilterIcon(this.dataset.filterIcon)'>";
-      filterHtml += "</div>";
+      const name = escapeHtml(key);
+      const query = escapeHtml(key_icon[key]);
+      const image = "<img src='" + escapeHtml(src) + "' alt='" + query + "' width='60' height='60' draggable='false'";
+      if(editing){
+        filterHtml += "<div class='div_f2' data-search-icon-order='" + name + "'>"
+          + "<button type='button' draggable='true' data-search-icon-drag title='ドラッグまたは左右キーで並べ替え' aria-label='" + query + " を並べ替え'>"
+          + image + "></button></div>";
+      }else{
+        filterHtml += "<div class='div_f2'>" + image + " data-filter-icon='" + name
+          + "' onclick='selectEventFilterIcon(this.dataset.filterIcon)'></div>";
+      }
   }
-  filterHtml += "</form>";
+  filterHtml += "</div>";
   return filterHtml;
 }
 

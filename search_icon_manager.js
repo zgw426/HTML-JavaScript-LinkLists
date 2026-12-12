@@ -9,8 +9,33 @@ function getSearchIconEnhancement(){
 function initSearchIconManager(panel){
   const list = panel.querySelector("[data-search-icon-list]");
   const add = panel.querySelector("[data-search-icon-add]");
+  const saveOrder = panel.querySelector("[data-search-icon-save-order]");
   const message = panel.querySelector("[data-search-icon-message]");
   const readIcons = data => new Map(Object.entries(data.key_icon));
+  let savedOrder = [];
+
+  function updateOrderButton(){
+    saveOrder.disabled = sameSearchIconOrder(readSearchIconOrder(list), savedOrder);
+  }
+
+  bindSearchIconOrder(list, updateOrderButton);
+  saveOrder.addEventListener("click", () => {
+    const before = storage.getItem(ENHANCEMENT_STORAGE_KEY);
+    const data = getSearchIconEnhancement();
+    const order = readSearchIconOrder(list);
+    try {
+      if(!sameSearchIconOrder(Object.keys(data.key_icon), savedOrder)){
+        throw new Error("検索アイコンの設定が変更されました。タブを開き直してください。");
+      }
+      saveLinkEditorChanges([makeSearchIconOrderChange(before, data, order)]);
+      savedOrder = order;
+      updateOrderButton();
+      notifyEnhancementChanged();
+      message.textContent = "検索アイコンの並び順を保存しました。";
+    } catch(error) {
+      message.textContent = error.message;
+    }
+  });
 
   function saveIcons(original, previousQuery, name, query){
     const before = storage.getItem(ENHANCEMENT_STORAGE_KEY);
@@ -24,6 +49,7 @@ function initSearchIconManager(panel){
     const entries = [...icons].map(([icon, keyword]) => icon === original ? [name, query] : [icon, keyword]);
     if(original === null) entries.push([name, query]);
     saveLinkEditorChanges([{key:ENHANCEMENT_STORAGE_KEY, before, after:JSON.stringify({...data, key_icon:Object.fromEntries(entries)})}]);
+    savedOrder = entries.map(([icon]) => icon);
     notifyEnhancementChanged();
   }
 
@@ -37,6 +63,7 @@ function initSearchIconManager(panel){
   function renderCard(original, previousQuery, name = original){
     const card = document.createElement("li");
     card.innerHTML = `
+      <button type="button" data-search-icon-drag aria-label="検索アイコンを並べ替え" title="ドラッグまたは左右キーで並べ替え" draggable="true">⠿</button>
       <img alt="">
       <span data-search-icon-name></span>
       <form class="search_icon_card_form">
@@ -60,8 +87,12 @@ function initSearchIconManager(panel){
 
     function showIcon(){
       image.src = linkIcons.isIconName(name) ? linkIcons.imagePath(name) : "icon/" + name;
+      image.draggable = original !== null;
+      image.toggleAttribute("data-search-icon-drag", original !== null);
       card.querySelector("[data-search-icon-name]").textContent = name;
       remove.textContent = original === null ? "取消" : "削除";
+      card.querySelector("[data-search-icon-drag]").hidden = original === null;
+      if(original !== null) card.dataset.searchIconOrder = original;
       updateSave();
     }
 
@@ -82,6 +113,7 @@ function initSearchIconManager(panel){
         original = name;
         previousQuery = input.value = query;
         showIcon();
+        updateOrderButton();
         message.textContent = "アイコン検索の設定を保存しました。";
       } catch(error) {
         message.textContent = error.message;
@@ -101,6 +133,7 @@ function initSearchIconManager(panel){
         }
       }
       card.remove();
+      updateOrderButton();
     });
     showIcon();
     return card;
@@ -119,7 +152,10 @@ function initSearchIconManager(panel){
   });
 
   return () => {
-    list.replaceChildren(...[...readIcons(getSearchIconEnhancement())].map(([name, query]) => renderCard(name, String(query ?? ""))));
+    const icons = readIcons(getSearchIconEnhancement());
+    savedOrder = [...icons.keys()];
+    list.replaceChildren(...[...icons].map(([name, query]) => renderCard(name, String(query ?? ""))));
+    updateOrderButton();
     add.disabled = false;
     message.textContent = "";
   };

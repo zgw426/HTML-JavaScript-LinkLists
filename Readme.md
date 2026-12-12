@@ -118,7 +118,7 @@ git clone --branch type02-webstorage https://github.com/zgw426/HTML-JavaScript-L
 
 ### ブラウザのブックマークを自動的に読み込めますか？
 
-現在は対応していません。リンクリスト形式のJSONファイルを取り込むか、管理画面から登録します。
+現在は対応していません。リンクリスト形式のJSONファイルを取り込むか、編集モードの `＋ リンクを追加` から登録します。
 
 ### Webサイト以外も登録できますか？
 
@@ -144,7 +144,7 @@ git clone --branch type02-webstorage https://github.com/zgw426/HTML-JavaScript-L
 | `icon/` | リンクや機能で使用する画像 |
 | `icon_catalog.json.js` | 管理画面に表示するアイコン一覧 |
 | `area_c_icon_mapinfo.js` | カテゴリアイコンの対応設定 |
-| `make_json_js.html` | JSON編集を補助するツール |
+| `make_json_js.html` | リンク集の管理画面 |
 
 ## 詳細情報
 
