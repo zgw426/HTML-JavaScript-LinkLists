@@ -1,6 +1,8 @@
 <html>
 <head>
   <meta charset="UTF-8">
+  <link rel="stylesheet" href="link_picker.css">
+  <script src="function_enhancement.js"></script>
   <script src="link_backgrounds.js"></script>
   <script src="link_background_images.js"></script>
   <script src="account_crypto.js"></script>
@@ -10,6 +12,7 @@
   <script src="tag_manager.js"></script>
   <script src="icon_catalog.json.js"></script>
   <script src="link_icons.js"></script>
+  <script src="search_icon_manager.js"></script>
   <style>
     html { height: 100%; }
     body { height: 100%; margin: 0; }
@@ -19,6 +22,7 @@
 
     .editor_tabs{
       display: flex;
+      flex-wrap: wrap;
       gap: 4px;
       border-bottom: solid 1px #808080;
       margin-bottom: 8px;
@@ -90,6 +94,22 @@
       height: 42px;
       object-fit: contain;
     }
+    .search_icon_card_form {
+      display: grid;
+      gap: 4px;
+      min-width: 0;
+      width: 100%;
+    }
+    .search_icon_card_form input {
+      display: block;
+      box-sizing: border-box;
+      width: 100%;
+    }
+    .search_icon_card_actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+    }
     .background_manager_grid img {
       width: 100%;
       height: auto;
@@ -123,6 +143,7 @@
 <div class="editor_tabs" role="tablist" aria-label="登録情報の管理">
   <button type="button" id="tags_tab" class="editor_tab_button active" role="tab" aria-selected="true" aria-controls="tags_panel" onclick="showEditorTab('tags')">タグ管理</button>
   <button type="button" id="icons_tab" class="editor_tab_button" role="tab" aria-selected="false" aria-controls="icons_panel" onclick="showEditorTab('icons')">アイコン管理</button>
+  <button type="button" id="search_icons_tab" class="editor_tab_button" role="tab" aria-selected="false" aria-controls="search_icons_panel" onclick="showEditorTab('search_icons')">アイコン検索</button>
   <button type="button" id="backgrounds_tab" class="editor_tab_button" role="tab" aria-selected="false" aria-controls="backgrounds_panel" onclick="showEditorTab('backgrounds')">背景画像</button>
   <button type="button" id="tools_tab" class="editor_tab_button" role="tab" aria-selected="false" aria-controls="tools_panel" onclick="showEditorTab('tools')">ツールと設定</button>
 </div>
@@ -157,6 +178,11 @@
   <p data-icon-message role="status"></p>
   <p data-icon-count role="status"></p>
   <ul class="manager_card_grid" data-icon-results></ul>
+</section>
+<section id="search_icons_panel" class="editor_tab_panel" role="tabpanel" aria-labelledby="search_icons_tab" hidden>
+  <button type="button" data-search-icon-add>＋ 検索アイコンを追加</button>
+  <p data-search-icon-message role="status"></p>
+  <ul class="manager_card_grid" data-search-icon-list></ul>
 </section>
 <section id="backgrounds_panel" class="editor_tab_panel" role="tabpanel" aria-labelledby="backgrounds_tab" hidden>
   <label>ファイル名で検索 <input type="search" data-background-query></label>
@@ -229,7 +255,7 @@ function normalizeLinkInfoId(infoId){
 }
 
 function showEditorTab(tabName){
-  for(const name of ["tags", "icons", "backgrounds", "tools"]){
+  for(const name of ["tags", "icons", "search_icons", "backgrounds", "tools"]){
     const selected = name === tabName;
     const tab = document.getElementById(name + "_tab");
     tab.classList.toggle("active", selected);
@@ -238,6 +264,7 @@ function showEditorTab(tabName){
   }
   if(tabName === "tags") tagManager.refresh();
   if(tabName === "icons") refreshIconManager();
+  if(tabName === "search_icons") refreshSearchIconManager();
   if(tabName === "backgrounds") refreshBackgroundCatalog();
   if(tabName === "tools"){
     renderEnhancementSettings();
@@ -559,7 +586,7 @@ function updateEnhancementStorageFromForm(){
   const enhancementData = {
     "type": "function_enhancement",
     "key_highlight": collectEnhancementPairs(formElements, "highlightKey", "highlightColor"),
-    "key_icon": collectEnhancementPairs(formElements, "iconFile", "iconKeyword"),
+    "key_icon": getSearchIconEnhancement().key_icon,
     "targetDateList": collectEnhancementList(formElements, ["targetDate", "targetDateIcon", "targetDateText"]),
     "targetWeekList": collectEnhancementList(formElements, ["targetWeek", "targetWeekIcon", "targetWeekText"]),
     "originalId": getValidatedOriginalId(formElements.originalId.value),
@@ -587,7 +614,7 @@ function renderEnhancementSettings(){
   document.getElementById("enhancement_export").disabled = !stored;
   document.getElementById("enhancement_delete").disabled = !stored;
   document.getElementById("enhancement_status").textContent = "";
-  const enhancementData = stored ?? {key_highlight:{}, key_icon:{}, targetDateList:[], targetWeekList:[], operationLogMax:DEFAULT_OPERATION_LOG_MAX};
+  const enhancementData = stored ?? {key_highlight:{}, targetDateList:[], targetWeekList:[], operationLogMax:DEFAULT_OPERATION_LOG_MAX};
 
   let formHtml = "";
   formHtml += '<form name="enhancementDataForm" onsubmit="updateEnhancementStorageFromForm(); return false;">';
@@ -599,11 +626,6 @@ function renderEnhancementSettings(){
   formHtml += "<h4>key_highlight</h4>";
   formHtml += "<table><tr><th>キーワード</th><th>色</th></tr>";
   formHtml += makeEnhancementPairRows(enhancementData["key_highlight"], "highlightKey", "highlightColor", 3);
-  formHtml += "</table>";
-
-  formHtml += "<h4>key_icon</h4>";
-  formHtml += "<table><tr><th>アイコン</th><th>キーワード</th></tr>";
-  formHtml += makeEnhancementPairRows(enhancementData["key_icon"], "iconFile", "iconKeyword", 3);
   formHtml += "</table>";
 
   formHtml += "<h4>targetDateList</h4>";
@@ -644,6 +666,7 @@ window.addEventListener("message", event => {
 });
 tagManager.init();
 const refreshIconManager = linkIcons.initManager(document.getElementById("icons_panel"));
+const refreshSearchIconManager = initSearchIconManager(document.getElementById("search_icons_panel"));
 const refreshBackgroundCatalog = initLinkBackgroundCatalog(document.getElementById("backgrounds_panel"));
 showEditorTab(location.hash === "#tools" ? "tools" : "tags");
 

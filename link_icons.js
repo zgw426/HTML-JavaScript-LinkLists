@@ -70,7 +70,7 @@ const linkIcons = (() => {
 
   const searchName = name => name.normalize("NFKC").toLowerCase();
 
-  async function choose(names, current){
+  async function choose(names, current, {allowReset = true} = {}){
     const choices = [...new Set(isIconName(current) ? [current, ...names] : names)];
     let selection = null;
     const dialog = document.createElement("dialog");
@@ -85,7 +85,7 @@ const linkIcons = (() => {
         <label>ファイル名で検索<input type="search" data-icon-picker-query autofocus></label>
         <p data-icon-picker-status role="status"></p>
         <div class="link_icon_choices" role="group" aria-label="アイコンの候補"></div>
-        <button type="button" data-icon-clear>既定のアイコンに戻す</button>
+        ${allowReset ? '<button type="button" data-icon-clear>既定のアイコンに戻す</button>' : ''}
       </div>`;
     const input = dialog.querySelector("[data-icon-picker-query]");
     const choicesArea = dialog.querySelector(".link_icon_choices");
@@ -123,7 +123,7 @@ const linkIcons = (() => {
     }
 
     input.addEventListener("input", render);
-    dialog.querySelector("[data-icon-clear]").addEventListener("click", () => select(defaultIcon));
+    dialog.querySelector("[data-icon-clear]")?.addEventListener("click", () => select(defaultIcon));
     render();
     await openLinkPicker(dialog);
     return selection;
