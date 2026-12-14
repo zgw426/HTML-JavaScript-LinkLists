@@ -1816,6 +1816,11 @@ main div.areaB {
 .areaB_link_group {
     margin-bottom: 6px;
 }
+.areaB_selection_actions {
+    display: flex;
+    justify-content: flex-end;
+    padding: 4px 5px;
+}
 .areaB_link_group summary {
     padding: 5px;
     font-weight: bold;
@@ -2200,6 +2205,7 @@ function showAreaB()
     }
     let wStr = "<form name='areaB' onsubmit='return false'>";
     if(editing) wStr += linkBatchEditor.renderCollectionToolbar();
+    else if(orderedLinks.length) wStr += "<div class='areaB_selection_actions'><button type='button' id='areaB_clear_selection'>すべてのチェックを外す</button></div>";
     for(const [name, {title, rows}] of Object.entries(groups)){
         if(rows.length === 0 && !editing) continue;
         const id = "areaB_group_" + name;
@@ -2232,6 +2238,7 @@ function showAreaB()
     if(editing) wStr += "</div>";
 
     document.getElementById("areaB").innerHTML = wStr;
+    document.getElementById("areaB_clear_selection")?.addEventListener("click", clearAreaBSelection);
     document.querySelector("#areaB_group_other > summary")?.addEventListener("click", event => {
       event.preventDefault();
       const group = event.currentTarget.parentElement;
@@ -2773,6 +2780,14 @@ function showArea100(){
 
 ////////////////////////////////////////////////////////////////////////
 // areaB (jsファイル一覧) チェックボックスの選択時の処理フロー
+function clearAreaBSelection(){
+  if(linkBatchEditor.active()) return;
+  const checked = document.forms.areaB.querySelectorAll("input[name='areaB1']:checked");
+  if(!checked.length) return;
+  for(const input of checked) input.checked = false;
+  selectEventFlowB("areaB1", "all", false);
+}
+
 function selectEventFlowB(controlName, changedValue, checked)
 {
   if(linkBatchEditor.active()) return;
