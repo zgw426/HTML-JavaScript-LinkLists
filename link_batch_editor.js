@@ -120,7 +120,7 @@ const linkBatchEditor = (() => {
     const originalOrder = orderAreaBLinks(load_arr, data => data.info.ID).map(data => data.info.ID);
     loadEnhancementDataFromStorage(false);
     const searchIcons = {before:storage.getItem(ENHANCEMENT_STORAGE_KEY), data:getEnhancementDataFromStorage() ?? JSON.parse(defaultEnhancementSnapshot), order:Object.keys(key_icon)};
-    session = {collections, tagFilters, visibility, catalog, tags, iconChoices, originalOrder, searchIcons, cards:[], mounted:false, saving:false};
+    session = {collections, tagFilters, visibility, catalog, tags, iconChoices, originalOrder, searchIcons, cards:[], catalogChanged:false, mounted:false, saving:false};
     setEditing(true);
     status.textContent = "";
     if(document.getElementById("iFrameArea")) showAreaC(1, tagFilters);
@@ -379,7 +379,7 @@ const linkBatchEditor = (() => {
   }
 
   function hasChanges(){
-    return !!planSidebarOrder() || searchIconOrderChanged() || startupSelectionChanged(readSidebarStartupIds())
+    return session.catalogChanged || !!planSidebarOrder() || searchIconOrderChanged() || startupSelectionChanged(readSidebarStartupIds())
       || [...session.collections.values()].some(collection => collection.before === null
       ? !collection.deleted : collection.deleted || collectionChanged(collection))
       || session.cards.some(record => record.deleted ? !!record.source
@@ -593,7 +593,7 @@ const linkBatchEditor = (() => {
         : null;
       const drafts = [...changed].map(([listKey, change]) => ({listKey, ...session.collections.get(listKey), ...change}));
       const deletions = drafts.filter(draft => draft.remove);
-      const tagChange = drafts.some(draft => draft.remove || draft.replacements.size || draft.appended.length)
+      const tagChange = session.catalogChanged || drafts.some(draft => draft.remove || draft.replacements.size || draft.appended.length)
         ? linkTags.catalogChange(session.catalog.before, session.tags) : null;
       const tagChecks = tagChange ? [tagChange] : [];
       validateLinkEditorChanges([
@@ -663,7 +663,7 @@ const linkBatchEditor = (() => {
       }
       for(const [anchor, position] of appendedPositions) positions.set(anchor, position);
       if(searchIconChange) loadEnhancementDataFromStorage(false);
-      finish(changed.size || membership || searchIconChange ? "変更を反映しました。" : "編集を終了しました。", scroll, positions, membership);
+      finish(changed.size || membership || searchIconChange || session.catalogChanged ? "変更を反映しました。" : "編集を終了しました。", scroll, positions, membership);
     } catch(error) {
       status.textContent = error.message;
       restoreScroll(scroll);
@@ -886,8 +886,12 @@ const linkBatchEditor = (() => {
       }
     }else if(action === "choose-tags"){
       const current = session;
-      const tags = await linkTags.choose(current.tags, record.tags);
-      if(session === current && tags) updateTagControls(record, tags);
+      const selection = await linkTags.choose(current.tags, record.tags);
+      if(session === current && selection){
+        for(const [id, tag] of selection.created) current.tags.set(id, tag);
+        if(selection.created.size) current.catalogChanged = true;
+        updateTagControls(record, selection.tags);
+      }
     }else if(action === "remove-tag"){
       const index = Number(button.dataset.tagIndex);
       updateTagControls(record, record.tags.filter((_, tagIndex) => tagIndex !== index));

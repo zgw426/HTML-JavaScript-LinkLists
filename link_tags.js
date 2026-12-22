@@ -119,34 +119,44 @@ const linkTags = (() => {
   }
 
   async function choose(index, assigned){
+    const choices = new Map(index);
+    const created = new Map();
     const selected = new Set(assigned.filter(validTag).map(tagId));
     const original = new Set(selected);
     const dialog = document.createElement("dialog");
     dialog.className = "link_picker_dialog link_tag_dialog";
     dialog.setAttribute("aria-label", "タグを選択");
     dialog.innerHTML = `
-      <form method="dialog" class="link_picker_content">
+      <div class="link_picker_content">
         <div class="link_picker_heading">
           <h3>タグを選択</h3>
           <button type="button" data-picker-close aria-label="タグ選択を閉じる" title="閉じる">×</button>
         </div>
         <label>タグ名・よみで検索<input type="search" data-tag-query autofocus></label>
+        <button type="button" data-tag-create aria-expanded="false">＋ タグを新規作成</button>
+        <form data-tag-create-form hidden>
+          <label>タグ名 <input type="text" name="tagName" required></label>
+          <label>よみ <input type="text" name="tagReading"></label>
+          <p data-tag-create-status role="status"></p>
+          <button type="submit">追加</button>
+          <button type="button" data-tag-create-cancel>取消</button>
+        </form>
         <p data-tag-status role="status"></p>
         <div data-tag-results role="group" aria-label="タグの候補"></div>
         <button type="button" data-tag-more hidden>もっと表示</button>
-        <div class="link_tag_dialog_actions">
+        <form method="dialog" class="link_tag_dialog_actions">
           <span data-tag-selected aria-live="polite"></span>
           <button type="submit" value="cancel">取消</button>
           <button type="submit" value="commit">選択を反映</button>
-        </div>
-      </form>`;
+        </form>
+      </div>`;
     const searchInput = dialog.querySelector("[data-tag-query]");
-    searchInput.addEventListener("keydown", event => {
-      if(event.key === "Enter" && !event.isComposing) event.preventDefault();
-    });
+    const createButton = dialog.querySelector("[data-tag-create]");
+    const createForm = dialog.querySelector("[data-tag-create-form]");
+    const createStatus = dialog.querySelector("[data-tag-create-status]");
     const selectedCount = dialog.querySelector("[data-tag-selected]");
     const showCount = () => { selectedCount.textContent = selected.size + "件を選択中"; };
-    const refresh = connectSearch(dialog, () => index, (id, tag) => {
+    const refresh = connectSearch(dialog, () => choices, (id, tag) => {
       const label = document.createElement("label");
       const checkbox = document.createElement("input");
       checkbox.type = "checkbox";
@@ -159,14 +169,48 @@ const linkTags = (() => {
       label.append(checkbox, " " + text(tag));
       return label;
     }, recentTags);
+
+    function setCreateOpen(open){
+      createForm.hidden = !open;
+      createButton.setAttribute("aria-expanded", String(open));
+      createStatus.textContent = "";
+      if(open) createForm.elements.tagName.focus();
+      else createForm.reset();
+    }
+
+    createButton.addEventListener("click", () => setCreateOpen(createForm.hidden));
+    dialog.querySelector("[data-tag-create-cancel]").addEventListener("click", () => {
+      setCreateOpen(false);
+      createButton.focus();
+    });
+    createForm.addEventListener("submit", event => {
+      event.preventDefault();
+      const tag = {key:createForm.elements.tagName.value.trim(), kana:createForm.elements.tagReading.value.trim()};
+      const id = tagId(tag);
+      if(!validTag(tag) || choices.has(id)){
+        createStatus.textContent = !validTag(tag) ? "タグ名を入力してください。" : "同じタグ名とよみのタグがすでにあります。";
+        createForm.elements.tagName.focus();
+        return;
+      }
+
+      choices.set(id, tag);
+      created.set(id, tag);
+      selected.add(id);
+      searchInput.value = tag.key;
+      refresh();
+      showCount();
+      setCreateOpen(false);
+      searchInput.focus();
+    });
     refresh();
     showCount();
     if(await openLinkPicker(dialog) !== "commit") return null;
-    return assigned.filter(tag => !validTag(tag) || selected.has(tagId(tag)))
+    const tags = assigned.filter(tag => !validTag(tag) || selected.has(tagId(tag)))
       .concat([...selected].filter(id => !original.has(id)).map(id => {
-        const {key, kana} = index.get(id);
+        const {key, kana} = choices.get(id);
         return {key, kana};
       }));
+    return {tags, created};
   }
 
   return {tagId, validTag, validCatalog, catalogSnapshot, buildIndex, catalogChange, connectSearch, text, remember, choose};

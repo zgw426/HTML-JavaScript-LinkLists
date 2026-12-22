@@ -40,6 +40,23 @@
 .link_tag_dialog [data-tag-more] {
     align-self: flex-start;
 }
+.link_tag_dialog [data-tag-create] {
+    align-self: flex-start;
+}
+.link_tag_dialog [data-tag-create-form] label {
+    display: block;
+    margin: 4px 0;
+}
+.link_tag_dialog [data-tag-create-form] input {
+    box-sizing: border-box;
+    max-width: 100%;
+}
+.link_tag_dialog [data-tag-create-status] {
+    margin: 0 0 4px;
+}
+.link_tag_dialog [data-tag-create-status]:empty {
+    display: none;
+}
 .link_tag_dialog [data-tag-results] label {
     display: block;
     padding: 4px 0;
